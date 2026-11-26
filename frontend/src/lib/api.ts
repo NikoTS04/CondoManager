@@ -574,12 +574,20 @@ interface ReporteIncidencia {
   tiene_evidencia: boolean;
 }
 
+export type EstadoIncidencia =
+  | "REGISTRADO" | "RECHAZADO" | "ASIGNADO" | "EN_PROCESO" | "RESUELTO" | "CERRADO";
+
 export interface Incidencia extends ReporteIncidencia {
-  estado: "REGISTRADO" | "RECHAZADO";
+  estado: EstadoIncidencia;
   categoria_confirmada: string | null;
   prioridad: UrgenciaIncidencia | null;
   motivo_rechazo: string | null;
   version: number;
+  asignacion_actual_id: string | null;
+  responsable_usuario_id: string | null;
+  responsable_proveedor_id: string | null;
+  fecha_asignacion: string | null;
+  plazo: string | null;
 }
 
 export interface RegistroIncidencia extends ReporteIncidencia {
@@ -627,6 +635,133 @@ export function revisarIncidencia(id: string, revision: RevisionIncidencia): Pro
   });
 }
 
+export interface SolicitudAsignacion {
+  version: number;
+  responsable_usuario_id?: string;
+  responsable_proveedor_id?: string;
+  proveedor_nombre?: string;
+  correo_proveedor?: string;
+  plazo: string;
+  nota?: string;
+}
+
+export interface AsignacionIncidencia {
+  asignacion_id: string;
+  incidencia_id: string;
+  responsable_usuario_id: string | null;
+  responsable_proveedor_id: string | null;
+  plazo: string;
+  nota: string | null;
+  estado: "ASIGNADO";
+  version: number;
+  avisos_encolados: number;
+}
+
+export interface AvisoAsignacion {
+  asignacion_id: string;
+  destinatario_tipo: "RESIDENTE" | "PROVEEDOR";
+  estado: "EN_COLA" | "ENVIADO" | "ENTREGADO" | "REINTENTANDO"
+    | "FALLIDO_PERMANENTE" | "OMITIDO" | "CONTACTO_FALTANTE";
+  aviso_id: string | null;
+  intentos: number | null;
+  fecha_actualizacion: string | null;
+  alerta_abierta: boolean;
+}
+
+export function asignarIncidencia(
+  id: string, solicitud: SolicitudAsignacion, clave: string,
+): Promise<AsignacionIncidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/asignacion`, {
+    method: "POST",
+    headers: { "Idempotency-Key": clave },
+    body: JSON.stringify(solicitud),
+  });
+}
+
+export function consultarAvisosAsignacion(
+  id: string, signal?: AbortSignal,
+): Promise<{ items: AvisoAsignacion[]; hay_mas: boolean }> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/avisos`, { signal });
+}
+
+export interface ActualizacionIncidencia {
+  id: string;
+  incidencia_id: string;
+  actor_id: string;
+  tipo: "COMENTARIO" | "CAMBIO_ESTADO" | "COSTO";
+  descripcion: string;
+  publico: boolean;
+  repuesto: string | null;
+  monto: string | null;
+  estado_anterior: string | null;
+  estado_nuevo: string | null;
+  tiene_evidencia: boolean;
+  creado_en: string;
+}
+
+export function registrarSeguimientoIncidencia(
+  id: string, datos: FormData,
+): Promise<Incidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/seguimiento`, {
+    method: "POST", body: datos,
+  });
+}
+
+export function resolverIncidencia(id: string, datos: FormData): Promise<Incidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/resolucion`, {
+    method: "POST", body: datos,
+  });
+}
+
+export function consultarHistorialIncidencia(
+  id: string, signal?: AbortSignal,
+): Promise<{ items: ActualizacionIncidencia[]; hay_mas: boolean }> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/historial`, { signal });
+}
+
+export function confirmarIncidencia(
+  id: string, version: number, calificacion: number, comentario?: string,
+): Promise<Incidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/confirmacion`, {
+    method: "POST",
+    body: JSON.stringify({ version, calificacion, ...(comentario ? { comentario } : {}) }),
+  });
+}
+
+export function reabrirIncidencia(
+  id: string, version: number, motivo: string,
+): Promise<Incidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/reapertura`, {
+    method: "POST",
+    body: JSON.stringify({ version, motivo }),
+  });
+}
+
+export function cerrarAdministrativamenteIncidencia(
+  id: string, version: number, motivo: string,
+): Promise<Incidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/cierre-administrativo`, {
+    method: "POST",
+    body: JSON.stringify({ version, motivo }),
+  });
+}
+
+export async function descargarEvidenciaActualizacion(
+  incidenciaId: string, actualizacionId: string,
+): Promise<void> {
+  const respuesta = await fetchProtegido(
+    `/incidencias/${encodeURIComponent(incidenciaId)}/actualizaciones/${encodeURIComponent(actualizacionId)}/evidencia`,
+    { headers: getAuthHeaders() },
+  );
+  if (!respuesta.ok) throw new Error("No pudimos descargar la evidencia.");
+  const datos = await respuesta.blob();
+  const enlace = document.createElement("a");
+  enlace.href = URL.createObjectURL(datos);
+  enlace.download = `evidencia-${actualizacionId}`;
+  enlace.click();
+  enlace.remove();
+}
+
 export async function descargarFotoIncidencia(id: string): Promise<void> {
   const response = await fetchProtegido(`/incidencias/${encodeURIComponent(id)}/evidencia`, {
     headers: getAuthHeaders(),
@@ -650,8 +785,8 @@ export class ApiError extends Error {
   }
 }
 
-export type AccionExcepcion = "REENVIAR_CORREO" | "CERRAR_CON_MOTIVO";
-type EstadoExcepcion = "ABIERTA" | "EN_PROCESO" | "RESUELTA" | "FALLIDA";
+export type AccionExcepcion = "REENVIAR_CORREO" | "CERRAR_CON_MOTIVO" | "REINTENTAR_JOB" | "SOLICITAR_INFORMACION";
+type EstadoExcepcion = "ABIERTA" | "EN_PROCESO" | "PENDIENTE_INFORMACION" | "RESUELTA" | "FALLIDA";
 
 export interface Excepcion {
   id: string;
@@ -670,11 +805,25 @@ interface ResolucionExcepcion {
   actor_id: string;
   fecha: string;
   estado: EstadoExcepcion;
-  efecto: { operacion_id: string; ciclo: number; estado_operacion: string };
+  efecto: {
+    operacion_id?: string;
+    estado_operacion?: string;
+    ciclo?: number;
+    intento_id?: string | null;
+    responsable?: string | null;
+    estado_proceso?: string;
+  };
 }
 
 export interface DetalleExcepcion extends Excepcion {
-  evidencia: { tipo_evento: string; ciclo_fallido: number; ciclo_actual: number; estado_operacion: string };
+  evidencia: {
+    tipo_evento: string;
+    ciclo_fallido: number;
+    ciclo_actual: number;
+    estado_operacion: string;
+    referencia_correlacion: string | null;
+    intento_id: string | null;
+  };
   historial: ResolucionExcepcion[];
   acciones_permitidas: AccionExcepcion[];
   requiere_revision_correo: boolean;
@@ -689,6 +838,7 @@ export interface SolicitudResolucionExcepcion {
   accion: AccionExcepcion;
   motivo: string;
   nuevo_destinatario?: string;
+  responsable?: string;
 }
 
 export function listarExcepciones(offset: number, limit: number, signal?: AbortSignal): Promise<PaginaExcepciones> {
@@ -1379,6 +1529,244 @@ export function resolverCorreoIncierto(id: string, datos: {
 }): Promise<{ estado: string; ciclo: number }> {
   return recursoRequest(`/notificaciones/${encodeURIComponent(id)}/resolver-incierto`,
     { method: "POST", body: JSON.stringify(datos) });
+}
+
+// ==============================================================================
+// PROVEEDORES Y CONTRATOS (CON-48, CON-49)
+// ==============================================================================
+
+export interface Proveedor {
+  id: string;
+  condominio_id: string;
+  ruc: string;
+  razon_social: string;
+  nombre_comercial: string | null;
+  rubro: string;
+  contacto_nombre: string;
+  contacto_telefono: string;
+  contacto_email: string;
+  direccion: string | null;
+  activo: boolean;
+  notas: string | null;
+  version: number;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export interface ProveedorDetalle extends Proveedor {
+  total_contratos: number;
+  contratos_vigentes: number;
+  egresos_vinculados: number;
+  incidencias_vinculadas: number;
+}
+
+export interface CrearProveedorPayload {
+  ruc: string;
+  razon_social: string;
+  nombre_comercial?: string | null;
+  rubro: string;
+  contacto_nombre: string;
+  contacto_telefono: string;
+  contacto_email: string;
+  direccion?: string | null;
+  notas?: string | null;
+}
+
+export interface ActualizarProveedorPayload {
+  razon_social?: string;
+  nombre_comercial?: string | null;
+  rubro?: string;
+  contacto_nombre?: string;
+  contacto_telefono?: string;
+  contacto_email?: string;
+  direccion?: string | null;
+  activo?: boolean;
+  notas?: string | null;
+}
+
+export interface DocumentoVersion {
+  id: string;
+  contrato_id: string;
+  version: number;
+  archivo_nombre: string;
+  archivo_mime: string;
+  archivo_tamano_bytes: number;
+  hash_sha256: string;
+  motivo_reemplazo: string | null;
+  subido_por: string;
+  subido_en: string;
+}
+
+export interface Contrato {
+  id: string;
+  condominio_id: string;
+  proveedor_id: string;
+  numero_contrato: string;
+  tipo_documento: "CONTRATO_SERVICIO" | "POLIZA_SEGURO" | "ADDENDA" | "ACTA_CONFORMIDAD";
+  descripcion: string;
+  monto_mensual: string | null;
+  moneda: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  contacto_emergencia: string | null;
+  contacto_emergencia_telefono: string | null;
+  estado: "VIGENTE" | "POR_VENCER" | "VENCIDO" | "RENOVADO" | "CANCELADO";
+  version_actual: number;
+  dias_restantes: number;
+  tiene_documento: boolean;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export interface ContratoDetalle extends Contrato {
+  proveedor_ruc: string;
+  proveedor_razon_social: string;
+  versiones: DocumentoVersion[];
+}
+
+export interface CrearContratoPayload {
+  numero_contrato: string;
+  tipo_documento?: "CONTRATO_SERVICIO" | "POLIZA_SEGURO" | "ADDENDA" | "ACTA_CONFORMIDAD";
+  descripcion: string;
+  monto_mensual?: string | null;
+  moneda?: "PEN" | "USD";
+  fecha_inicio: string;
+  fecha_fin: string;
+  contacto_emergencia?: string | null;
+  contacto_emergencia_telefono?: string | null;
+}
+
+export function listarProveedores(
+  condominioId: string,
+  filtros?: { activo?: boolean; rubro?: string; buscar?: string }
+): Promise<Proveedor[]> {
+  const params = new URLSearchParams();
+  if (filtros?.activo !== undefined) params.append("activo", String(filtros.activo));
+  if (filtros?.rubro) params.append("rubro", filtros.rubro);
+  if (filtros?.buscar) params.append("buscar", filtros.buscar);
+  const qs = params.toString();
+  return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/proveedores${qs ? `?${qs}` : ""}`);
+}
+
+export function crearProveedor(
+  condominioId: string,
+  payload: CrearProveedorPayload
+): Promise<Proveedor> {
+  return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/proveedores`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function obtenerProveedor(
+  condominioId: string,
+  proveedorId: string
+): Promise<ProveedorDetalle> {
+  return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/proveedores/${encodeURIComponent(proveedorId)}`);
+}
+
+export function actualizarProveedor(
+  condominioId: string,
+  proveedorId: string,
+  payload: ActualizarProveedorPayload
+): Promise<Proveedor> {
+  return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/proveedores/${encodeURIComponent(proveedorId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listarContratos(
+  condominioId: string,
+  filtros?: { proveedorId?: string; estado?: string }
+): Promise<Contrato[]> {
+  const params = new URLSearchParams();
+  if (filtros?.proveedorId) params.append("proveedor_id", filtros.proveedorId);
+  if (filtros?.estado) params.append("estado", filtros.estado);
+  const qs = params.toString();
+  return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/contratos${qs ? `?${qs}` : ""}`);
+}
+
+export function crearContrato(
+  condominioId: string,
+  proveedorId: string,
+  payload: CrearContratoPayload
+): Promise<Contrato> {
+  return recursoRequest(
+    `/condominios/${encodeURIComponent(condominioId)}/proveedores/${encodeURIComponent(proveedorId)}/contratos`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function obtenerContrato(
+  condominioId: string,
+  contratoId: string
+): Promise<ContratoDetalle> {
+  return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/contratos/${encodeURIComponent(contratoId)}`);
+}
+
+export interface ActualizarContratoPayload {
+  descripcion?: string;
+  monto_mensual?: string | null;
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  contacto_emergencia?: string | null;
+  contacto_emergencia_telefono?: string | null;
+  estado?: "VIGENTE" | "POR_VENCER" | "VENCIDO" | "RENOVADO" | "CANCELADO";
+}
+
+export function actualizarContrato(
+  condominioId: string,
+  contratoId: string,
+  payload: ActualizarContratoPayload
+): Promise<Contrato> {
+  return recursoRequest(
+    `/condominios/${encodeURIComponent(condominioId)}/contratos/${encodeURIComponent(contratoId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function subirDocumentoContrato(
+  condominioId: string,
+  contratoId: string,
+  archivo: File,
+  motivoReemplazo?: string
+): Promise<DocumentoVersion> {
+  const formData = new FormData();
+  formData.append("archivo", archivo);
+  if (motivoReemplazo) formData.append("motivo_reemplazo", motivoReemplazo);
+
+  const headers = getAuthHeaders();
+  delete headers["Content-Type"]; // Dejar que el navegador genere el boundary multipart
+
+  const res = await fetchProtegido(
+    `/condominios/${encodeURIComponent(condominioId)}/contratos/${encodeURIComponent(contratoId)}/versiones`,
+    {
+      method: "POST",
+      headers,
+      body: formData,
+    }
+  );
+  const data = await res.json();
+  if (!res.ok) {
+    const payload = data.detail && typeof data.detail === "object" ? data.detail : data;
+    throw new ApiError(obtenerMensajeError(payload, "No se pudo subir el documento."), res.status, obtenerCodigoError(payload));
+  }
+  return data;
+}
+
+export function urlDescargaDocumentoContrato(
+  condominioId: string,
+  contratoId: string,
+  version: number
+): string {
+  return `${API_BASE}/condominios/${encodeURIComponent(condominioId)}/contratos/${encodeURIComponent(contratoId)}/versiones/${version}/descargar`;
 }
 
 // CON-68: vista de salud y alertas visibles (solo lectura).
