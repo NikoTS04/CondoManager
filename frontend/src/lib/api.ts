@@ -848,6 +848,105 @@ export class ApiError extends Error {
   }
 }
 
+
+export type EstadoEgreso = "BORRADOR" | "PENDIENTE_APROBACION" | "APROBADO" | "RECHAZADO" | "PAGO_PARCIAL" | "PAGADO" | "CANCELADO";
+
+export interface EgresoAdministrativo {
+  id: string;
+  concepto_id: string;
+  proveedor_id: string | null;
+  proveedor: { razon_social: string } | null;
+  concepto_codigo: string;
+  descripcion: string;
+  justificacion: string;
+  moneda: "PEN" | "USD";
+  fecha_gasto: string;
+  monto_pactado: string | null;
+  monto_solicitado: string;
+  monto_aprobado: string | null;
+  monto_pagado: string;
+  estado: EstadoEgreso;
+  version: number;
+  creado_por: string;
+  documentos: { id: string; tipo: string; archivo_nombre: string }[];
+  aprobaciones: { id: string; actor_id: string; decision: string; motivo: string | null; vigente: boolean }[];
+  pagos: { id: string; cuenta_id: string; referencia: string; monto: string; fecha_pago: string; estado: string }[];
+  historial: {
+    id: string; accion: string; motivo: string;
+    estado_anterior_snapshot: { saldo_caja?: string };
+    estado_posterior_snapshot: { saldo_caja?: string; pago_id?: string };
+  }[];
+}
+
+export interface PoliticaEgresos {
+  umbral: string | null;
+  pagos_parciales_habilitados: boolean;
+  version: number;
+  configurada: boolean;
+}
+
+export interface CuentaOperativa {
+  id: string;
+  cuenta_referencia: string;
+  moneda: "PEN" | "USD";
+  saldo: string;
+  activa: boolean;
+}
+
+export interface ResumenCaja {
+  cuentas: CuentaOperativa[];
+  movimientos: { id: string; cuenta_id: string; tipo: string; importe: string; fecha_operacion: string }[];
+}
+
+const rutaFinanzasJunta = (cid: string) => `/condominios/${encodeURIComponent(cid)}`;
+
+export function listarEgresos(cid: string, offset: number, signal?: AbortSignal) {
+  return recursoRequest<{ items: EgresoAdministrativo[]; hay_mas: boolean }>(
+    `${rutaFinanzasJunta(cid)}/egresos?offset=${offset}`, { cache: "no-store", signal },
+  );
+}
+
+export function consultarPoliticaEgresos(cid: string, signal?: AbortSignal) {
+  return recursoRequest<PoliticaEgresos>(
+    `${rutaFinanzasJunta(cid)}/egresos/configuracion-aprobacion`, { cache: "no-store", signal },
+  );
+}
+
+export function consultarEgreso(cid: string, id: string, signal?: AbortSignal) {
+  return recursoRequest<EgresoAdministrativo>(
+    `${rutaFinanzasJunta(cid)}/egresos/${encodeURIComponent(id)}`, { cache: "no-store", signal },
+  );
+}
+
+export function consultarCajaOperativa(cid: string, signal?: AbortSignal) {
+  return recursoRequest<ResumenCaja>(`${rutaFinanzasJunta(cid)}/caja`, { cache: "no-store", signal });
+}
+
+export function mutarEgreso<T>(
+  cid: string, ruta: string, datos: object, method: "POST" | "PATCH" | "PUT" = "POST", clave?: string,
+) {
+  return recursoRequest<T>(`${rutaFinanzasJunta(cid)}${ruta}`, {
+    method, body: JSON.stringify(datos), headers: clave ? { "Idempotency-Key": clave } : undefined,
+  });
+}
+
+export function adjuntarSustentoEgreso(
+  cid: string, archivo: File, destino?: { id: string; tipo: "SUSTENTO" | "EVIDENCIA_PAGO" },
+) {
+  const datos = new FormData();
+  datos.set("archivo", archivo);
+  if (destino) datos.set("tipo", destino.tipo);
+  const ruta = destino ? `/egresos/${destino.id}/documentos` : "/caja/documentos";
+  return recursoRequest<{ id: string }>(`${rutaFinanzasJunta(cid)}${ruta}`, { method: "POST", body: datos });
+}
+
+export function abrirSustentoEgreso(cid: string, egresoId: string, documentoId: string) {
+  return fetchProtegido(
+    `${rutaFinanzasJunta(cid)}/egresos/${egresoId}/documentos/${documentoId}`,
+    { headers: getAuthHeaders(), cache: "no-store" },
+  );
+}
+
 export type AccionExcepcion = "REENVIAR_CORREO" | "CERRAR_CON_MOTIVO" | "REINTENTAR_JOB" | "SOLICITAR_INFORMACION";
 type EstadoExcepcion = "ABIERTA" | "EN_PROCESO" | "PENDIENTE_INFORMACION" | "RESUELTA" | "FALLIDA";
 

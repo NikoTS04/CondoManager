@@ -30,6 +30,7 @@ export type JuntaSection =
   | "conciliacion"
   | "moras"
   | "proveedores"
+  | "egresos"
   | "incidencias"
   | "excepciones"
   | "comunicados"
@@ -46,6 +47,7 @@ const NAV_ITEMS = [
   { id: "conciliacion", label: "Conciliación", Icon: FileCheck2 },
   { id: "moras", label: "Moras", Icon: Clock3 },
   { id: "proveedores", label: "Proveedores y contratos", Icon: Briefcase },
+  { id: "egresos", label: "Egresos y caja", Icon: Coins },
   { id: "incidencias", label: "Incidencias", Icon: ClipboardList },
   { id: "excepciones", label: "Excepciones", Icon: CircleAlert },
   { id: "comunicados", label: "Comunicados", Icon: Bell },
