@@ -91,7 +91,7 @@ export function CuotasSection({
               description="Registra la estructura para consultar la distribución."
             />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="panel-registros" role="region" aria-label="Estimación por alícuota" tabIndex={0}>
               <table className="w-full min-w-[520px] text-sm">
                 <caption className="sr-only">
                   Departamentos, alícuotas y cuotas estimadas del periodo

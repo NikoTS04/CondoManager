@@ -428,6 +428,17 @@ export function listarUsuarios(condominioId: string, limit = 50, offset = 0): Pr
   return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/usuarios?limit=${limit}&offset=${offset}`);
 }
 
+export type UsoSelector = "SALIENTE_INQUILINO" | "SALIENTE_JUNTA" | "ENTRANTE" | "ASIGNACION";
+export interface CandidatoUsuario {
+  id: string; nombre: string; apellido: string; email: string;
+  unidades: Pick<VinculoUsuario, "departamento_id" | "edificio_nombre" | "numero" | "tipo_relacion">[];
+}
+
+export function buscarCandidatos(cid: string, uso: UsoSelector, q: string, limit: number, offset: number): Promise<CandidatoUsuario[]> {
+  const params = new URLSearchParams({ uso, q, limit: String(limit), offset: String(offset) });
+  return recursoRequest(`/condominios/${encodeURIComponent(cid)}/usuarios/candidatos?${params}`);
+}
+
 export function crearUsuario(condominioId: string, datos: CrearUsuarioPayload): Promise<CuentaUsuario> {
   return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/usuarios`, {
     method: "POST", body: JSON.stringify(datos),

@@ -251,7 +251,7 @@ export function ReservarAreaForm({
           ) : ocupados.length > 0 ? (
             <div className="rounded-lg bg-canvas p-3 text-sm" aria-live="polite">
               <p className="font-medium">Horarios ocupados para esta fecha</p>
-              <ul>{ocupados.map((h) => <li key={`${h.hora_inicio}-${h.hora_fin}`}>
+              <ul className="lista-acotada" tabIndex={0} aria-label="Horarios ocupados">{ocupados.map((h) => <li key={`${h.hora_inicio}-${h.hora_fin}`}>
                 {h.hora_inicio.slice(0, 5)} – {h.hora_fin.slice(0, 5)}
               </li>)}</ul>
             </div>

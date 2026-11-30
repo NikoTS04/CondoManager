@@ -265,7 +265,7 @@ export function EstructuraCondominio({
                 description="Agrega un edificio para empezar."
               />
             ) : (
-              <ul className="space-y-2">
+              <ul className="lista-acotada space-y-2" aria-label="Edificios" tabIndex={0}>
                 {edificios.map((e) => (
                   <li key={e.id}>
                     <button
@@ -411,7 +411,7 @@ export function EstructuraCondominio({
                   description="Registra o importa unidades para este edificio."
                 />
               ) : (
-                <div className="overflow-x-auto">
+                <div className="panel-registros" role="region" aria-label="Departamentos del edificio" tabIndex={0}>
                   <table className="w-full min-w-[550px] text-sm">
                     <caption className="sr-only">
                       Departamentos del edificio seleccionado

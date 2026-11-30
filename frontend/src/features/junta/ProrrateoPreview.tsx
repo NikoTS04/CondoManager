@@ -37,7 +37,7 @@ export function ProrrateoPreview({ presupuestoId, moneda }: { presupuestoId: str
     <div className="flex gap-2"><Button type="button" variant="secondary" disabled={exportando || !edificioId} onClick={() => void descargar("pdf")}>Descargar PDF</Button><Button type="button" variant="secondary" disabled={exportando || !edificioId} onClick={() => void descargar("docx")}>Descargar DOCX</Button></div>
     {exportando && <p role="status">Generando documento…</p>}
     {errorExportacion && <Alert tone="danger">{errorExportacion}</Alert>}
-    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabla de prorrateo por edificio"><table className="w-full min-w-[40rem] text-left text-sm">
+    <div className="lista-acotada" tabIndex={0} role="region" aria-label="Tabla de prorrateo por edificio"><table className="w-full min-w-[40rem] text-left text-sm">
       <caption className="sr-only">Detalle calculado de mantenimiento por edificio</caption>
       <thead><tr><th scope="col" className="p-2">Concepto</th><th scope="col" className="p-2">Condominio</th><th scope="col" className="p-2">Bruto edificio</th><th scope="col" className="p-2">Cubierto moras</th><th scope="col" className="p-2">Distribuible</th><th scope="col" className="p-2">Unitario</th></tr></thead>
       {["AACC", "EDIFICIO", "CRONOGRAMA_AACC"].map((seccion) => <tbody key={seccion}>

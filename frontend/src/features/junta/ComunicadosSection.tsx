@@ -116,7 +116,7 @@ function AlertasEntrega({
             description="Las entregas fallidas que requieran atención aparecerán aquí."
           />
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="lista-acotada divide-y divide-line" aria-label="Alertas de entrega" tabIndex={0}>
             {alertas.map((alerta) => (
               <li
                 key={alerta.id}
@@ -214,7 +214,7 @@ export function ComunicadosSection({
               description="El historial aparecerá aquí después de enviar un comunicado."
             />
           ) : (
-            <ul className="divide-y divide-line">
+            <ul className="panel-registros divide-y divide-line" aria-label="Historial de envíos" tabIndex={0}>
               {notificaciones.map((notificacion) => {
                 const estado = ESTADOS_NOTIFICACION[notificacion.estado];
                 const identidad = notificacion.tipo_evento === "UsuarioInvitadoEvent" || notificacion.tipo_evento === "AccesoUsuarioCambiadoEvent";

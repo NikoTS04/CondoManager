@@ -18,6 +18,24 @@
   }
 }
 
+@layer components {
+  /* Solo los registros se desplazan; filtros, acciones generales y paginación quedan fuera. */
+  .panel-registros, .lista-acotada {
+    min-width: 0;
+    max-height: min(var(--alto-panel, 24rem), 65vh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+  .panel-registros { height: min(var(--alto-panel, 24rem), 65vh); }
+  .panel-registros > table > thead, .lista-acotada > table > thead {
+    @apply sticky top-0 z-10 bg-surface;
+  }
+  .cinco-filas { --alto-fila: 4.5rem; --alto-panel: calc(3rem + 5 * var(--alto-fila)); }
+  .cinco-filas > table > thead > tr { height: 3rem; }
+  .cinco-filas > table > tbody > tr { height: var(--alto-fila); }
+}
+
 @media (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .press-feedback {
     transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, color 150ms ease;

@@ -86,6 +86,12 @@ class UsuariosService:
         await self._autorizar(condominio_id, actor)
         return await self.repo.listar(condominio_id, limit, offset)
 
+    async def candidatos(self, cid, actor, uso, q, limit, offset):
+        await self._autorizar(cid, actor)
+        if uso in {"ASIGNACION", "SALIENTE_JUNTA"} and actor["rol"] != "SUPERADMIN":
+            raise APIError(403, "ACCESO_DENEGADO", "Esta búsqueda requiere el rol SuperAdmin.")
+        return await self.repo.candidatos(cid, UUID(actor["sub"]), uso, q.strip(), limit, offset)
+
     async def _auditar(
         self,
         cid,

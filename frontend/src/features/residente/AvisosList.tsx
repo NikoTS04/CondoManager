@@ -38,7 +38,7 @@ export function AvisosList({ condominioId, departamentoId }: { condominioId: str
       {loading ? <SkeletonList rows={3} label="Cargando avisos" /> : error ?
         <Alert tone="danger" action={<Button onClick={() => setRevision((r) => r + 1)}>Reintentar</Button>}>{error}</Alert> :
         avisos.length === 0 ? <EmptyState title="Sin avisos" description="Las comunicaciones confirmadas de tu unidad aparecerán aquí." /> :
-        <ul className="divide-y divide-line">{avisos.map((n) => <li key={n.id} className="space-y-2 py-4">
+        <ul className="panel-registros divide-y divide-line" aria-label="Mis avisos" tabIndex={0}>{avisos.map((n) => <li key={n.id} className="space-y-2 py-4">
           <h2 className="font-semibold">{n.asunto || "Aviso de la comunidad"}</h2>
           <p className="whitespace-pre-wrap text-sm">{n.cuerpo}</p>
           <p className="text-sm">{ESTADOS[n.estado]}{n.transporte === "SIMULADO" ? " · Transporte simulado" : ""}</p>

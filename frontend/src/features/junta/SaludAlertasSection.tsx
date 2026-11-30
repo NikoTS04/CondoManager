@@ -49,7 +49,7 @@ export function PanelSalud({ salud, cargando, error }: { salud: SaludOperativa |
             {salud.estado_general === "degradado" && (
               <Alert tone="warning">Hay componentes con error. Revisa el detalle antes de operar.</Alert>
             )}
-            <ul className="divide-y divide-line">
+            <ul className="lista-acotada divide-y divide-line" tabIndex={0} aria-label="Componentes del sistema">
               {salud.componentes.map((c) => {
                 const { texto, tono } = ESTADO_COMPONENTE[c.estado];
                 return (
@@ -62,7 +62,7 @@ export function PanelSalud({ salud, cargando, error }: { salud: SaludOperativa |
             </ul>
             <div className="space-y-2">
               <h3 className="font-semibold">Procesos programados</h3>
-              <ul className="divide-y divide-line">
+              <ul className="lista-acotada divide-y divide-line" tabIndex={0} aria-label="Procesos programados">
                 {salud.jobs.map((j) => {
                   const { texto, tono } = RESULTADO_JOB[j.resultado];
                   return (
@@ -97,7 +97,7 @@ export function ListaAlertas({
         <EmptyState title="Sin alertas" description="No hay alertas con este filtro." />
       )}
       {alertas && alertas.length > 0 && (
-        <ul className="space-y-3">
+        <ul className="panel-registros space-y-3" tabIndex={0} aria-label="Alertas">
           {alertas.map((a) => (
             <li key={a.id} className="space-y-2 rounded-lg border border-line p-4">
               <div className="flex flex-wrap items-center gap-2">

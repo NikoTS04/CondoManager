@@ -53,7 +53,7 @@ function MisReportes({ onReportar, puedeReportar }: { onReportar: () => void; pu
       ) : resultado.items.length === 0 ? (
         <EmptyState title={pagina === 0 ? "Todavía no tienes reportes" : "No hay más reportes en esta página"} />
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="panel-registros divide-y divide-line" aria-label="Mis reportes" tabIndex={0}>
           {resultado.items.map((reporte) => {
             const rechazado = reporte.estado === "RECHAZADO";
             return (

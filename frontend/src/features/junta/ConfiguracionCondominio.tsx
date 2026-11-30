@@ -22,7 +22,7 @@ import { isPositiveMoney, isValidMoney } from "@/lib/money";
 interface ConfiguracionCondominioProps {
   puedeEditar: boolean;
   condominioActivoId: string | null;
-  onCondominioSeleccionado: (condominioId: string | null) => void;
+  onCondominioSeleccionado: (condominioId: string | null, nombre?: string) => void;
 }
 
 export default function ConfiguracionCondominio({
@@ -56,44 +56,44 @@ export default function ConfiguracionCondominio({
     setEditandoPolitica(false);
     setError(null);
     setMensaje(null);
-    onCondominioSeleccionado(condominio.id);
+    onCondominioSeleccionado(condominio.id, condominio.nombre);
   }, [onCondominioSeleccionado]);
 
-  const cargarCondominios = useCallback(async () => {
-    setCargando(true);
-    setError(null);
-    try {
-      const resultado = await listarCondominios();
-      if (!resultado.ok || !resultado.data) {
-        setError(resultado.error || "No se pudieron cargar los condominios existentes.");
-        return;
-      }
-
-      setCondominios(resultado.data);
-      const guardado = resultado.data.find((item) => item.id === condominioActivoId);
-      const automatico = guardado || (resultado.data.length === 1 ? resultado.data[0] : null);
-      if (automatico) {
-        setConfiguracion(automatico);
-        setModoCreacion(false);
-        if (automatico.id !== condominioActivoId) {
-          onCondominioSeleccionado(automatico.id);
-        }
-        return;
-      }
-
-      setConfiguracion(null);
-      setModoCreacion(resultado.data.length === 0);
-      if (condominioActivoId) onCondominioSeleccionado(null);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "No se pudieron cargar los condominios.");
-    } finally {
-      setCargando(false);
-    }
-  }, [condominioActivoId, onCondominioSeleccionado]);
-
   useEffect(() => {
+    let vigente = true;
+    async function cargarCondominios() {
+      setCargando(true);
+      setError(null);
+      try {
+        const resultado = await listarCondominios();
+        if (!vigente) return;
+        if (!resultado.ok || !resultado.data) {
+          setError(resultado.error || "No se pudieron cargar los condominios existentes.");
+          return;
+        }
+
+        setCondominios(resultado.data);
+        const guardado = resultado.data.find((item) => item.id === condominioActivoId);
+        const automatico = guardado || (resultado.data.length === 1 ? resultado.data[0] : null);
+        if (automatico) {
+          setConfiguracion(automatico);
+          setModoCreacion(false);
+          onCondominioSeleccionado(automatico.id, automatico.nombre);
+          return;
+        }
+
+        setConfiguracion(null);
+        setModoCreacion(resultado.data.length === 0);
+        if (condominioActivoId) onCondominioSeleccionado(null);
+      } catch (loadError) {
+        if (vigente) setError(loadError instanceof Error ? loadError.message : "No se pudieron cargar los condominios.");
+      } finally {
+        if (vigente) setCargando(false);
+      }
+    }
     void cargarCondominios();
-  }, [cargarCondominios]);
+    return () => { vigente = false; };
+  }, [condominioActivoId, onCondominioSeleccionado]);
 
   function iniciarCreacion() {
     setEditandoPolitica(false);
