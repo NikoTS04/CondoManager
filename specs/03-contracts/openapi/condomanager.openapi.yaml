@@ -324,6 +324,47 @@ paths:
         '404': { description: Condominio no encontrado }
         '409': { description: 'USUARIO_DUPLICADO, correo o documento ya registrado' }
         '422': { description: 'DATOS_USUARIO_INVALIDOS, sin incluir contraseñas en el error' }
+  /condominios/{condominio_id}/usuarios/candidatos:
+    get:
+      operationId: buscarCandidatosUsuario
+      tags: [Usuarios y permisos]
+      summary: Buscar personas para un relevo o asignación sin consultar unidades ajenas
+      description: Junta consulta candidatos de su condominio. Solo SuperAdmin consulta cuentas externas para asignación o selecciona Junta saliente.
+      parameters:
+        - { name: condominio_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: uso, in: query, required: true, schema: { type: string, enum: [SALIENTE_INQUILINO, SALIENTE_JUNTA, ENTRANTE, ASIGNACION] } }
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Página de personas con sus unidades activas del condominio seleccionado
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, nombre, apellido, email, unidades]
+                  properties:
+                    id: { type: string, format: uuid }
+                    nombre: { type: string }
+                    apellido: { type: string }
+                    email: { type: string }
+                    unidades:
+                      type: array
+                      items:
+                        type: object
+                        required: [departamento_id, edificio_nombre, numero, tipo_relacion]
+                        properties:
+                          departamento_id: { type: string, format: uuid }
+                          edificio_nombre: { type: string }
+                          numero: { type: string }
+                          tipo_relacion: { $ref: '#/components/schemas/TipoRelacion' }
+        '401': { $ref: '#/components/responses/Error401' }
+        '403': { $ref: '#/components/responses/Error403' }
+        '404': { description: Condominio no encontrado }
+        '422': { description: Parámetros de búsqueda inválidos }
   /condominios/{condominio_id}/usuarios/{usuario_id}/rol:
     parameters:
       - { name: condominio_id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1348,6 +1389,7 @@ components:
         rol: { $ref: '#/components/schemas/RolUsuario' }
         condominio_id: { type: [string, 'null'], format: uuid }
         departamentos: { type: array, items: { $ref: '#/components/schemas/VinculoDepartamento' } }
+        condominio_nombre: { type: [string, 'null'] }
     TipoRelacion:
       type: string
       enum: [PROPIETARIO_TITULAR, COPROPIETARIO, INQUILINO]

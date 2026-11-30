@@ -45,6 +45,12 @@ Contrato histórico completo y criterios:
 
 ### CON-06 — Asignación y revocación de roles
 
+En los formularios de relevo y asignación se elige a la persona por nombre,
+torre y número (o «Sin unidad asignada»); el UUID se conserva internamente.
+Los relevos consultan candidatos del condominio activo. Para asignar acceso,
+solo SuperAdmin puede buscar también cuentas existentes de fuera del condominio.
+En ambos casos se muestran exclusivamente las unidades vigentes del contexto.
+
 SuperAdmin gestiona roles contextuales; Junta solo Auditor/Residente de su
 condominio, sin modificar a otros administradores ni a sí misma. Las asignaciones
 se revocan con `es_activo=false`, conservando vínculos e historial. Cada cambio

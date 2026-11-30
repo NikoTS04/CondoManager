@@ -315,8 +315,8 @@ export function ConciliacionSection({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
+          <div className="panel-registros cinco-filas" role="region" aria-label="Comprobantes de la bandeja" tabIndex={0}>
+            <table className="w-full min-w-max text-sm">
               <caption className="sr-only">
                 Comprobantes de pago y estado de conciliación
               </caption>

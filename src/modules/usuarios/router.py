@@ -16,6 +16,7 @@ from src.modules.usuarios.schemas import (
     AsignarRolRequest,
     AsignarVinculoRequest,
     CambiarEstadoUsuarioRequest,
+    CandidatoUsuario,
     CrearUsuarioRequest,
     CuentaUsuarioConRolResponse,
     CuentaUsuarioResponse,
@@ -26,6 +27,7 @@ from src.modules.usuarios.schemas import (
     RelevoResponse,
     TokenResponse,
     UserContextResponse,
+    UsoSelector,
     UsuarioDTO,
     VinculoUsuarioResponse,
 )
@@ -129,6 +131,7 @@ async def login(request: LoginRequest, repository=Depends(get_usuarios_repositor
 async def get_me(current_user: dict = Depends(get_current_user)):
     return UserContextResponse(
         id=current_user["sub"],
+        condominio_nombre=current_user.get("condominio_nombre"),
         **{
             k: current_user[k]
             for k in ("email", "nombre", "apellido", "rol", "condominio_id", "departamentos")
@@ -176,6 +179,21 @@ async def listar_usuarios(
     repository=Depends(get_usuarios_repository),
 ):
     return await UsuariosService(repository).listar(condominio_id, actor, limit, offset)
+
+
+@router.get(
+    "/condominios/{condominio_id}/usuarios/candidatos", response_model=list[CandidatoUsuario]
+)
+async def buscar_candidatos(
+    condominio_id: UUID,
+    uso: UsoSelector,
+    q: str = Query("", max_length=120, pattern=r"^[^\x00]*$"),
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    actor: dict = Depends(get_current_user),
+    repository=Depends(get_usuarios_repository),
+):
+    return await UsuariosService(repository).candidatos(condominio_id, actor, uso, q, limit, offset)
 
 
 @router.get(

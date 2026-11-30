@@ -260,6 +260,17 @@ Cambios y auditoría son atómicos e invalidan sesiones anteriores; los no-op no
 El listado administrativo añade `rol`, `rol_activo`, `es_superadmin` e incluye
 asignaciones revocadas. La concesión global de SuperAdmin continúa mediante CLI.
 
+`GET /condominios/{cid}/usuarios/candidatos` recibe `uso` (SALIENTE_INQUILINO,
+SALIENTE_JUNTA, ENTRANTE o ASIGNACION), búsqueda parcial `q` de nombre completo o correo,
+`offset` y `limit` (1–100, por defecto 25). Devuelve personas ordenadas por apellido,
+nombre e ID con `id`, `nombre`, `apellido`, `email`, `unidades` (departamento_id,
+edificio_nombre, numero, tipo_relacion). Excluye a la propia cuenta y a SuperAdmin.
+Solo ASIGNACION incluye identidades sin rol en el contexto. ASIGNACION y SALIENTE_JUNTA
+requieren SuperAdmin. Las unidades activas de otros condominios nunca forman parte del resultado.
+
+El perfil de sesión (`auth/login` y `auth/me`) incluye `condominio_nombre`, la etiqueta
+del contexto autorizado, o `null` para una sesión global sin condominio propio.
+
 ### Vínculos con departamentos (CON-05 / PROC-05)
 
 Contrato: [vínculos](../02-domains/05-usuarios-rbac/vinculos-departamentos.md).

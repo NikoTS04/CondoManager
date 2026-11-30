@@ -61,7 +61,7 @@ export function BloqueosArea({ cid, area, soloLectura }: { cid: string; area: Ar
         <Field label="Motivo auditado" required><Input name="motivo" maxLength={500} /></Field>
         <Button type="submit" disabled={busy || loading}>Crear bloqueo</Button>
       </form>}
-      {loading ? <p role="status">Consultando bloqueos…</p> : !error && filas.length === 0 ? <p>No hay bloqueos registrados.</p> : <ul className="space-y-3">
+      {loading ? <p role="status">Consultando bloqueos…</p> : !error && filas.length === 0 ? <p>No hay bloqueos registrados.</p> : <ul className="lista-acotada space-y-3" aria-label="Bloqueos registrados" tabIndex={0}>
         {filas.map((fila) => <li key={fila.id} className="flex flex-wrap items-center justify-between gap-3">
           <span>{fecha(fila.inicio)} — {fecha(fila.fin)} · {fila.activo ? "Activo" : "Levantado"}</span>
           {!soloLectura && fila.activo && <Button variant="secondary" disabled={busy} onClick={() => void liberar(fila.id)}>Levantar bloqueo</Button>}

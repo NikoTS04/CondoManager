@@ -215,7 +215,7 @@ export function CorreoOperacion({ cid, isAuditor }: { cid: string; isAuditor: bo
       <section className="space-y-3">
         <h3 className="font-semibold">Últimos 50 comunicados</h3>
         {!cargando && lotes.length === 0 && <p>No hay lotes registrados.</p>}
-        <ul className="divide-y divide-line">{lotes.map((l) => <li key={l.id} className="py-3">
+        <ul className="lista-acotada divide-y divide-line" aria-label="Lotes de correo" tabIndex={0}>{lotes.map((l) => <li key={l.id} className="py-3">
           <p className="font-medium">{l.contenido.titulo} · {l.cantidad} usuarios</p>
           <p className="text-sm">{l.confirmado_en ? `Confirmado ${formatDate(l.confirmado_en)}` : "Borrador sin confirmar"}</p>
           <p className="text-sm">{Object.entries(l.conteos || {}).map(([e, n]) => `${e}: ${n}`).join(" · ")}</p>
@@ -241,7 +241,7 @@ export function CorreoOperacion({ cid, isAuditor }: { cid: string; isAuditor: bo
       <section className="space-y-3">
         <h3 className="font-semibold">Contactos suprimidos</h3>
         <p className="text-sm">No reciben nuevos intentos hasta revisar el problema o corregir su correo en el padrón.</p>
-        <ul>{bloqueados.map((b) => <li key={b.email} className="flex flex-wrap items-center gap-3 py-2">
+        <ul className="lista-acotada" aria-label="Contactos bloqueados" tabIndex={0}>{bloqueados.map((b) => <li key={b.email} className="flex flex-wrap items-center gap-3 py-2">
           <span>{b.email} · {b.motivo}</span>
           {!isAuditor && <Button variant="secondary" disabled={busy} onClick={() => { setEmail(b.email); setMotivo(""); }}>Revisar contacto</Button>}
         </li>)}</ul>

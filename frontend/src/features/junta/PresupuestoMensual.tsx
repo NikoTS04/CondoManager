@@ -42,6 +42,7 @@ type EstadoVista = "SIN_REGISTRAR" | "BORRADOR" | "APROBADO";
 
 interface PresupuestoMensualProps {
   condominioId: string | null;
+  nombreCondominio: string | null;
   puedeEditar: boolean;
   onCambioAprobado: (presupuesto: PresupuestoAprobado | null) => void;
 }
@@ -65,6 +66,7 @@ function comoPresupuestoAprobado(presupuesto: PresupuestoPersistido): Presupuest
 
 export function PresupuestoMensual({
   condominioId,
+  nombreCondominio,
   puedeEditar,
   onCambioAprobado,
 }: PresupuestoMensualProps) {
@@ -272,7 +274,7 @@ export function PresupuestoMensual({
   }
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(17rem,0.85fr)]">
+    <div className="grid min-w-0 gap-6">
       <Card className="min-w-0">
         <CardHeader
           title="Registrar presupuesto mensual"
@@ -297,9 +299,9 @@ export function PresupuestoMensual({
           </div>
 
           <form onSubmit={solicitarAprobacion} className="mt-5 space-y-5">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-3">
               <Field label="Condominio activo">
-                <Input value={condominioId || "Sin contexto configurado"} readOnly />
+                <Input value={nombreCondominio ?? (condominioId ? "Nombre no disponible" : "Sin contexto configurado")} readOnly />
               </Field>
               <Field label="Periodo" required>
                 <Input type="month" value={periodo} onChange={(event) => setPeriodo(event.target.value)} disabled={consultando || operandoFondos} />
@@ -328,19 +330,18 @@ export function PresupuestoMensual({
                   disabled={bloqueado || consultando || items !== null}
                 />
               </Field>
+              <Field label="Fecha de vencimiento" required>
+                <Input
+                  type="date"
+                  value={fechaVencimiento}
+                  onChange={(event) => {
+                    setFechaVencimiento(event.target.value);
+                    setCambiosPendientes(true);
+                  }}
+                  disabled={bloqueado || consultando}
+                />
+              </Field>
             </div>
-
-            <Field label="Fecha de vencimiento" required className="md:w-1/2">
-              <Input
-                type="date"
-                value={fechaVencimiento}
-                onChange={(event) => {
-                  setFechaVencimiento(event.target.value);
-                  setCambiosPendientes(true);
-                }}
-                disabled={bloqueado || consultando}
-              />
-            </Field>
 
             {items === null && puedeEditar && !bloqueado && <Button type="button" variant="secondary" onClick={() => { setItems([]); setMontoTotal("0.00"); setCambiosPendientes(true); }}>Desglosar presupuesto por conceptos</Button>}
             {items !== null && condominioId && <ProrrateoEditor key={condominioId} cid={condominioId} items={items} moneda={moneda} disabled={bloqueado || consultando || guardando || aprobando} onChange={(nuevos) => {
@@ -384,7 +385,7 @@ export function PresupuestoMensual({
         </CardBody>
       </Card>
 
-      <aside className="space-y-4">
+      <aside className="grid items-start gap-4 md:grid-cols-2">
         <Card>
           <CardHeader title="Estado del periodo" />
           <CardBody className="space-y-4">

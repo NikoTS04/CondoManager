@@ -87,7 +87,7 @@ export function ExcepcionesSection({ onRevisarCorreo }: { onRevisarCorreo: () =>
         ) : lista.items.length === 0 ? (
           <EmptyState title="No hay excepciones en esta página" />
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="lista-acotada divide-y divide-line" aria-label="Excepciones" tabIndex={0}>
             {lista.items.map((caso) => (
               <li key={caso.id}>
                 <button
@@ -200,7 +200,7 @@ function DetalleCaso({ id, revision, onActualizada, onRevisarCorreo }: {
             {caso.historial.length > 0 && (
               <div>
                 <h3 className="mb-2 text-sm font-semibold">Historial de decisiones</h3>
-                <ul className="space-y-3">
+                <ul className="lista-acotada space-y-3" aria-label="Historial de la excepción" tabIndex={0}>
                   {caso.historial.map((registro) => {
                     const resultado = registro.efecto.estado_operacion ?? registro.efecto.estado_proceso;
                     return (
