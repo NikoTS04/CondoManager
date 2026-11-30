@@ -941,6 +941,12 @@ paths:
     $ref: './hobby.paths.yaml#/paths/~1condominios~1%7Bcid%7D~1areas~1%7Baid%7D~1bloqueos'
   /condominios/{cid}/areas/{aid}/bloqueos/{bid}:
     $ref: './hobby.paths.yaml#/paths/~1condominios~1%7Bcid%7D~1areas~1%7Baid%7D~1bloqueos~1%7Bbid%7D'
+  /condominios/{cid}/areas/{aid}/bloqueos/previsualizar:
+    $ref: './hobby.paths.yaml#/paths/~1condominios~1%7Bcid%7D~1areas~1%7Baid%7D~1bloqueos~1previsualizar'
+  /condominios/{cid}/areas/{aid}/bloqueos/confirmar:
+    $ref: './hobby.paths.yaml#/paths/~1condominios~1%7Bcid%7D~1areas~1%7Baid%7D~1bloqueos~1confirmar'
+  /condominios/{cid}/areas/{aid}/bloqueos/{bid}/avisos:
+    $ref: './hobby.paths.yaml#/paths/~1condominios~1%7Bcid%7D~1areas~1%7Baid%7D~1bloqueos~1%7Bbid%7D~1avisos'
   /condominios:
     get:
       summary: Listar condominios activos

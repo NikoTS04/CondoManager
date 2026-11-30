@@ -91,7 +91,7 @@ Antes de evaluar la disponibilidad física de un espacio, el motor consulta el e
 ---
 
 ## 7. Intervención Humana y Excepciones
-- **Reserva de Emergencia o Bloqueo por Mantenimiento:** La Junta Directiva puede bloquear preventivamente un área común (ej. fumigación o reparación de parrilla). Las reservas previamente confirmadas que resulten afectadas son notificadas automáticamente para su reprogramación.
+- **Reserva de Emergencia o Bloqueo por Mantenimiento:** La Junta Directiva puede bloquear preventivamente un área común (ej. fumigación o reparación de parrilla). Junta revisa las reservas confirmadas solapadas y confirma el cierre programado o inmediato. Si el conjunto cambia, el sistema devuelve una vista actualizada para confirmar de nuevo. En una sola transacción registra el bloqueo, cancela los turnos con las reglas de CON-46, registra la auditoría y encola un aviso de mantenimiento por reserva para que el titular elija otro turno.
 - **Excepción Especial de Junta:** El Administrador puede autorizar manualmente una reserva extraordinaria aprobada por la directiva incluso si existe un acuerdo de pago diferido.
 
 ---

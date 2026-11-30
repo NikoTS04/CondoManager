@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import AccessDenied from "@/components/layout/AccessDenied";
 import RoleGuard from "@/components/RoleGuard";
 import { seleccionarUnidad } from "@/lib/session";
 import {
@@ -49,7 +50,9 @@ function ResidenteContent() {
   const [contextoId] = useState(() => user?.condominio_id ||
     (user?.rol === "SUPERADMIN" ? localStorage.getItem("condo_active_id") : null));
   const [activeTab, setActiveTab] = useState<ResidenteTab>(() =>
-    user?.rol === "RESIDENTE" && searchParams.get("seccion") === "incidencias" ? "incidencias" : "cuenta"
+    searchParams.get("seccion") === "reservas"
+      ? "reservas"
+      : user?.rol === "RESIDENTE" && searchParams.get("seccion") === "incidencias" ? "incidencias" : "cuenta"
   );
 
   const [areas, setAreas] = useState<AreaComun[]>([]);
@@ -344,18 +347,23 @@ function ResidenteContent() {
   );
 }
 
+function AccesoResidente() {
+  const reservas = useSearchParams().get("seccion") === "reservas";
+  return <AccessDenied loginHref={reservas ? "/login?seccion=reservas" : "/login"} />;
+}
+
 export default function ResidentePage() {
   return (
-    <RoleGuard allowedRoles={["RESIDENTE", "ADMIN_JUNTA", "SUPERADMIN"]}>
-      <Suspense
-        fallback={
-          <div className="flex min-h-64 items-center justify-center p-8">
-            <Spinner label="Cargando Portal de Residentes…" />
-          </div>
-        }
-      >
+    <Suspense
+      fallback={
+        <div className="flex min-h-64 items-center justify-center p-8">
+          <Spinner label="Cargando Portal de Residentes…" />
+        </div>
+      }
+    >
+      <RoleGuard allowedRoles={["RESIDENTE", "ADMIN_JUNTA", "SUPERADMIN"]} fallback={<AccesoResidente />}>
         <ResidenteContent />
-      </Suspense>
-    </RoleGuard>
+      </RoleGuard>
+    </Suspense>
   );
 }
