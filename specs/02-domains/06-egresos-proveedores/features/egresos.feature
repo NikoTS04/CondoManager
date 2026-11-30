@@ -54,6 +54,12 @@ Característica: Registro, aprobación y pago de egresos de proveedores
     Cuando un actor autorizado lo rechaza con motivo
     Entonces pasa a "RECHAZADO"
     Y se conserva actor, motivo, importe, versión y fecha de decisión
+    Y el saldo de caja no cambia
+
+  Escenario: Un aumento sobre el importe pactado requiere segunda aprobación
+    Dado que el importe solicitado supera lo pactado pero queda dentro del umbral
+    Cuando una persona autorizada distinta del registrador aprueba el egreso
+    Entonces sigue pendiente hasta la aprobación de una segunda persona distinta
 
   Escenario: Modificar importe invalida aprobaciones anteriores
     Dado que existe una aprobación registrada para una versión del egreso

@@ -52,6 +52,8 @@ schemas:
       proveedor_id: {anyOf: [{$ref: '#/schemas/UUID'}, {type: 'null'}]}
       contrato_id: {anyOf: [{$ref: '#/schemas/UUID'}, {type: 'null'}]}
       concepto_codigo: {type: string}
+      presupuesto_id: {anyOf: [{$ref: '#/schemas/UUID'}, {type: 'null'}]}
+      item_presupuesto_id: {anyOf: [{$ref: '#/schemas/UUID'}, {type: 'null'}]}
       categoria: {type: string}
       proveedor: {anyOf: [{$ref: '#/schemas/ProveedorResumen'}, {type: 'null'}]}
       descripcion: {type: string}
@@ -70,6 +72,7 @@ schemas:
       documentos: {type: array, items: {$ref: '#/schemas/DocumentoFinanciero'}}
       aprobaciones: {type: array, items: {$ref: '#/schemas/AprobacionEgreso'}}
       pagos: {type: array, items: {$ref: '#/schemas/PagoEgreso'}}
+      historial: {type: array, items: {type: object}}
   ProveedorResumen:
     type: object
     additionalProperties: false
@@ -174,16 +177,16 @@ schemas:
       condominio_id: {$ref: '#/schemas/UUID'}
       umbral: {anyOf: [{$ref: '#/schemas/Dinero'}, {type: 'null'}]}
       pagos_parciales_habilitados: {type: boolean, default: false}
-      version: {type: integer, minimum: 1}
+      version: {type: integer, minimum: 0}
       configurada: {type: boolean}
   ConfigurarAprobacionRequest:
     type: object
     additionalProperties: false
-    required: [umbral, pagos_parciales_habilitados, version_esperada]
+    required: [umbral, version_esperada]
     properties:
       umbral: {$ref: '#/schemas/Dinero'}
       pagos_parciales_habilitados: {type: boolean, default: false}
-      version_esperada: {type: integer, minimum: 1}
+      version_esperada: {type: integer, minimum: 0}
   AperturaCajaRequest:
     type: object
     additionalProperties: false
@@ -195,6 +198,16 @@ schemas:
       fecha_corte: {type: string, format: date}
       referencia: {type: string, minLength: 1, maxLength: 200}
       documento_id: {$ref: '#/schemas/UUID'}
+  AperturaCaja:
+    type: object
+    required: [id, cuenta_id, documento_id, saldo, fecha_corte, referencia]
+    properties:
+      id: {$ref: '#/schemas/UUID'}
+      cuenta_id: {$ref: '#/schemas/UUID'}
+      documento_id: {$ref: '#/schemas/UUID'}
+      saldo: {$ref: '#/schemas/Dinero'}
+      fecha_corte: {type: string, format: date}
+      referencia: {type: string}
   CajaResumen:
     type: object
     additionalProperties: false
