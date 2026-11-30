@@ -87,6 +87,57 @@ export function crearBloqueo(cid: string, aid: string, datos: { inicio: string; 
   return recursoRequest(`${rutaAreas(cid)}/${encodeURIComponent(aid)}/bloqueos`, { method: "POST", body: JSON.stringify(datos) });
 }
 
+
+export interface SolicitudCierre {
+  inicio: string | null;
+  fin: string;
+  motivo: string;
+}
+
+export interface VistaCierre {
+  operacion_id: string;
+  inicio: string;
+  fin: string;
+  reservas: {
+    id: string; titular: string | null; departamento: string; edificio: string;
+    inicio: string; fin: string; en_curso: boolean;
+  }[];
+}
+
+export interface AvisosCierre {
+  reservas_canceladas: number;
+  avisos_por_estado: Record<string, number>;
+  items: { reserva_id: string; estado: string }[];
+}
+
+interface CierreConfirmado extends AvisosCierre {
+  bloqueo: BloqueoArea;
+  reservas_en_curso: string[];
+}
+
+export function previsualizarCierre(cid: string, aid: string, datos: SolicitudCierre): Promise<VistaCierre> {
+  return recursoRequest(`${rutaAreas(cid)}/${encodeURIComponent(aid)}/bloqueos/previsualizar`, {
+    method: "POST", body: JSON.stringify(datos),
+  });
+}
+
+export function confirmarCierre(
+  cid: string, aid: string, datos: SolicitudCierre, vista: VistaCierre
+): Promise<CierreConfirmado> {
+  return recursoRequest(`${rutaAreas(cid)}/${encodeURIComponent(aid)}/bloqueos/confirmar`, {
+    method: "POST",
+    body: JSON.stringify({
+      ...datos, operacion_id: vista.operacion_id, reservas_ids: vista.reservas.map((reserva) => reserva.id),
+    }),
+  });
+}
+
+export function consultarAvisosCierre(cid: string, aid: string, bid: string): Promise<AvisosCierre> {
+  return recursoRequest(`${rutaAreas(cid)}/${encodeURIComponent(aid)}/bloqueos/${encodeURIComponent(bid)}/avisos`, {
+    cache: "no-store",
+  });
+}
+
 export function levantarBloqueo(cid: string, aid: string, bid: string): Promise<BloqueoArea> {
   return recursoRequest(`${rutaAreas(cid)}/${encodeURIComponent(aid)}/bloqueos/${encodeURIComponent(bid)}`, { method: "DELETE" });
 }

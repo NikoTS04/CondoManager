@@ -141,8 +141,7 @@ Reenviar el reporte de CON-53 devuelve el comprobante original de registro.
 
 ### Avisos de bloqueos e incidencias (contrato del Sprint 4)
 
-El contrato de CON-55 está implementado; el de CON-47 sigue siendo objetivo
-hasta que Brandon actualice OpenAPI. Eventos y claves:
+Eventos y claves:
 [catálogo](../03-contracts/events/domain-events-catalog.md).
 
 - `POST /incidencias/{incidencia_id}/asignacion` (CON-55; `ADMIN_JUNTA` del
@@ -157,6 +156,14 @@ hasta que Brandon actualice OpenAPI. Eventos y claves:
   Auditor solo lectura; Residente 403; otro condominio 404). Devuelve `items` con
   `asignacion_id`, `destinatario_tipo` (`RESIDENTE` | `PROVEEDOR`), `estado` y, si
   existe, `aviso_id`, `intentos`, `fecha_actualizacion` y `alerta_abierta`.
+- `POST /condominios/{cid}/areas/{aid}/bloqueos/previsualizar` recibe `inicio`
+  (nulo para «Desde ahora»), `fin` y `motivo` comunicable. Devuelve
+  `operacion_id`, intervalo y reservas afectadas. Solo Junta del condominio
+  y SuperAdmin pueden previsualizar y confirmar.
+- `POST .../bloqueos/confirmar` recibe los mismos campos, `operacion_id` y
+  `reservas_ids` revisados. Si cambia el conjunto, devuelve 409
+  `RESERVAS_AFECTADAS_CAMBIARON` y la vista vigente en `detalles.vista`.
+  Confirma o recupera el bloqueo y devuelve su resumen de avisos.
 - `GET /condominios/{cid}/areas/{aid}/bloqueos/{bid}/avisos` (CON-47; mismos
   permisos). Devuelve `reservas_canceladas`, `avisos_por_estado` y `items` por reserva.
 - `estado` es el de `notificaciones_logs` (`EN_COLA`, `ENVIADO`, `ENTREGADO`,

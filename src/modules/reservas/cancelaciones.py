@@ -95,7 +95,7 @@ class CancelacionesService:
             "reembolsable": cobro.reembolsable,
         }
 
-    async def _guardar(self, reserva, datos, resultado, auditoria, actor):
+    async def _guardar(self, reserva, datos, resultado, auditoria, actor, publicar_aviso_ordinario):
         reserva.estado = "CANCELADA"
         auditoria.hash_previo = await self.areas.ultimo_hash(datos["condominio_id"])
         auditoria.estado_posterior = resultado.model_dump(mode="json")
@@ -116,6 +116,9 @@ class CancelacionesService:
                 resultado=resultado.model_dump(mode="json"),
             )
         )
+        if not publicar_aviso_ordinario:
+            await self.session.flush()
+            return
         eid = uuid4()
         self.session.add(
             EventoReservaOutbox(
@@ -147,6 +150,16 @@ class CancelacionesService:
             )
         )
         await self.session.flush()
+
+    async def cancelar_en_transaccion(
+        self, reserva, area, request, actor, *, publicar_aviso_ordinario=True
+    ):
+        """Cancela una reserva confirmada con los locks de su contexto ya adquiridos."""
+        datos = self.representar(reserva, area)
+        resultado, auditoria = ReservasService.procesar_cancelacion(datos, request, actor=actor)
+        resultado.ajuste_economico = ReservasService.ajuste_cancelacion(await self._cobro(reserva))
+        await self._guardar(reserva, datos, resultado, auditoria, actor, publicar_aviso_ordinario)
+        return resultado
 
     async def cancelar(self, rid, request, actor):
         try:
@@ -187,13 +200,7 @@ class CancelacionesService:
                             "La cancelación histórica no dispone de un resultado verificable.",
                         )
                     return CancelarReservaResponse.model_validate(anterior.resultado)
-                resultado, auditoria = ReservasService.procesar_cancelacion(
-                    datos, request, actor=actor
-                )
-                resultado.ajuste_economico = ReservasService.ajuste_cancelacion(
-                    await self._cobro(reserva)
-                )
-                await self._guardar(reserva, datos, resultado, auditoria, actor)
+                resultado = await self.cancelar_en_transaccion(reserva, row[1], request, actor)
             return resultado
         except CancelacionInvalidaException as exc:
             raise APIError(422, exc.error_code, exc.mensaje) from exc
