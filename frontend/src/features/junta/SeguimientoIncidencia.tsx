@@ -83,7 +83,7 @@ export function SeguimientoIncidencia({ incidencia, esJunta, onActualizada }: Pr
           {historial.length === 0 ? (
             <p className="text-sm text-muted">Aún no hay actualizaciones registradas.</p>
           ) : (
-            <ol className="space-y-3">
+            <ol className="lista-acotada space-y-3" aria-label="Historial de seguimiento" tabIndex={0}>
               {historial.map((item) => (
                 <li key={item.id} className="rounded-lg border border-line p-3 text-sm">
                   <div className="flex flex-wrap justify-between gap-2">

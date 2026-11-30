@@ -94,7 +94,7 @@ export function FondosMorasPanel({ presupuestoId, version, periodo, moneda, item
       <Field label="Motivo de la cobertura"><Input value={motivo} maxLength={1000} onChange={(e) => setMotivo(e.target.value)} /></Field>
       <Button type="button" variant="secondary" disabled={!itemId || !edificioId || !isPositiveMoney(monto) || !motivo.trim()} onClick={() => void operar(reservar)}>Reservar cobertura</Button>
     </fieldset>}
-    <ul className="space-y-2" aria-label="Coberturas registradas">
+    <ul className="lista-acotada space-y-2" aria-label="Coberturas registradas" tabIndex={0}>
       {aplicaciones.filter((a) => a.edificio_id === edificioId).map((a) => <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-sm">
         <div><span className="font-medium">{reporte?.items.find((i) => i.id === a.item_id)?.descripcion ?? "Ítem retirado"}</span> · <MoneyAmount value={a.monto} moneda={moneda} /> · {a.estado}
           <p className="text-muted">{a.motivo}</p></div>
@@ -103,7 +103,7 @@ export function FondosMorasPanel({ presupuestoId, version, periodo, moneda, item
       </li>)}
     </ul>
     {fondo && <details><summary className="cursor-pointer text-sm">Movimientos de {periodo}</summary>
-      <ul className="mt-2 space-y-1 text-sm">{fondo.movimientos?.map((m) => <li key={m.id}>{m.fecha_local} · {m.tipo} · <MoneyAmount value={m.importe} moneda={moneda} /></li>)}</ul>
+      <ul className="lista-acotada mt-2 space-y-1 text-sm" aria-label="Movimientos del fondo" tabIndex={0}>{fondo.movimientos?.map((m) => <li key={m.id}>{m.fecha_local} · {m.tipo} · <MoneyAmount value={m.importe} moneda={moneda} /></li>)}</ul>
       {!fondo.movimientos?.length && <p className="text-sm text-muted">Sin movimientos reconocidos en este periodo.</p>}
     </details>}
     {disabled && <p className="text-sm text-muted">Guarda los cambios del presupuesto antes de cambiar coberturas.</p>}

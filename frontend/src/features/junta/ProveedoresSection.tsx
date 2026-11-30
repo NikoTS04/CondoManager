@@ -359,7 +359,7 @@ export function ProveedoresSection({ condominioId }: Props) {
                 description="No hay proveedores que coincidan con los filtros o aún no se han registrado contratistas."
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="panel-registros" role="region" aria-label="Directorio de proveedores" tabIndex={0}>
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-line bg-surface-subtle text-xs font-medium uppercase text-muted">
                     <tr>
@@ -431,7 +431,7 @@ export function ProveedoresSection({ condominioId }: Props) {
                 description="Registra contratos de mantenimiento o pólizas de seguro vinculados a un proveedor."
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="panel-registros" role="region" aria-label="Contratos" tabIndex={0}>
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-line bg-surface-subtle text-xs font-medium uppercase text-muted">
                     <tr>

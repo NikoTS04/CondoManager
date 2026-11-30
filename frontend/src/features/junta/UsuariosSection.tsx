@@ -5,8 +5,9 @@ import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Field, Input, Select } from "@/components/ui/Field";
-import { asignarRolUsuario, cambiarEstadoUsuario, listarUsuarios, revocarRolUsuario, type CuentaUsuario, type CuentaUsuarioConRol, type RolContextual } from "@/lib/api";
+import { Field, Select } from "@/components/ui/Field";
+import { asignarRolUsuario, cambiarEstadoUsuario, listarUsuarios, revocarRolUsuario, type CandidatoUsuario, type CuentaUsuario, type CuentaUsuarioConRol, type RolContextual } from "@/lib/api";
+import { SelectorUsuario } from "./SelectorUsuario";
 import { RolUsuarioEditor } from "@/features/junta/RolUsuarioEditor";
 import { VinculosUsuarioSection } from "@/features/junta/VinculosUsuarioSection";
 import { InvitacionesSection } from "@/features/junta/InvitacionesSection";
@@ -28,7 +29,7 @@ export function UsuariosSection({ condominioId, esSuperAdmin, usuarioActualId }:
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [pagina, setPagina] = useState(0);
   const [revision, setRevision] = useState(0);
-  const [identidadId, setIdentidadId] = useState("");
+  const [identidad, setIdentidad] = useState<CandidatoUsuario | null>(null);
   const [rolExistente, setRolExistente] = useState<RolContextual>("RESIDENTE");
   const [usuarioVinculosId, setUsuarioVinculosId] = useState<string | null>(null);
   const usuarioVinculos = usuarios.find((usuario) => usuario.id === usuarioVinculosId);
@@ -45,7 +46,10 @@ export function UsuariosSection({ condominioId, esSuperAdmin, usuarioActualId }:
     return () => { vigente = false; };
   }, [condominioId, pagina, revision]);
 
-  const actualizar = useCallback(() => setRevision((value) => value + 1), []);
+  const actualizar = useCallback(() => {
+    setIdentidad(null);
+    setRevision((value) => value + 1);
+  }, []);
 
   async function cambiarEstado(usuario: CuentaUsuario) {
     if (!condominioId || !esSuperAdmin || busy) return;
@@ -91,8 +95,8 @@ export function UsuariosSection({ condominioId, esSuperAdmin, usuarioActualId }:
 
   async function incorporar(event: FormEvent) {
     event.preventDefault();
-    if (await guardarRol(identidadId.trim(), rolExistente)) {
-      setIdentidadId("");
+    if (identidad && await guardarRol(identidad.id, rolExistente)) {
+      setIdentidad(null);
       setPagina(0);
     }
   }
@@ -106,15 +110,15 @@ export function UsuariosSection({ condominioId, esSuperAdmin, usuarioActualId }:
       {error && <Alert tone="danger" title="No se completó la operación">{error}</Alert>}
       {mensaje && <Alert tone="success" title="Resultado">{mensaje}</Alert>}
       <InvitacionesSection key={condominioId} condominioId={condominioId} onCambio={actualizar} />
-      <RelevosSection key={`relevos:${condominioId}`} condominioId={condominioId} esSuperAdmin={esSuperAdmin} usuarios={usuarios} usuarioActualId={usuarioActualId} onCambio={actualizar} />
+      <RelevosSection key={`relevos:${condominioId}`} condominioId={condominioId} esSuperAdmin={esSuperAdmin} revision={revision} onCambio={actualizar} />
       {esSuperAdmin && (
         <Card>
-          <CardHeader title="Asignar acceso a un usuario existente" description="Utiliza el UUID de una identidad ya registrada para asignarle un rol en este condominio. Su estado de cuenta se conserva." />
+          <CardHeader title="Asignar acceso a un usuario existente" description="Busca una cuenta registrada, incluso si todavía no pertenece a este condominio, y elige su rol." />
           <CardBody>
             <form onSubmit={incorporar} className="grid items-end gap-4 sm:grid-cols-3">
-              <Field label="UUID del usuario" required><Input value={identidadId} minLength={36} maxLength={36} onChange={(event) => setIdentidadId(event.target.value)} placeholder="UUID de la identidad existente" /></Field>
+              <SelectorUsuario cid={condominioId} uso="ASIGNACION" label="Usuario existente" valor={identidad} onChange={setIdentidad} disabled={busy !== null} revision={revision} />
               <Field label="Rol a asignar" required><Select value={rolExistente} onChange={(event) => setRolExistente(event.target.value as RolContextual)}><option value="ADMIN_JUNTA">Admin / Junta</option><option value="AUDITOR">Auditor</option><option value="RESIDENTE">Residente</option></Select></Field>
-              <Button type="submit" disabled={busy !== null}>Asignar rol</Button>
+              <Button type="submit" disabled={busy !== null || !identidad}>Asignar rol</Button>
             </form>
           </CardBody>
         </Card>
@@ -127,8 +131,8 @@ export function UsuariosSection({ condominioId, esSuperAdmin, usuarioActualId }:
             <Button variant="secondary" onClick={actualizar} disabled={loading || busy !== null}>Actualizar</Button>
           </div>
           {loading ? <p role="status">Cargando usuarios…</p> : usuarios.length === 0 ? <p>No hay usuarios en esta página.</p> : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+            <div className="panel-registros cinco-filas" role="region" aria-label="Usuarios del condominio" tabIndex={0}>
+              <table className="w-full min-w-max text-left text-sm">
                 <caption className="sr-only">Usuarios y estado de acceso del condominio</caption>
                 <thead><tr className="border-b border-line"><th scope="col" className="p-3">Nombre</th><th scope="col" className="p-3">Correo</th><th scope="col" className="p-3">Documento</th><th scope="col" className="p-3">Estado de cuenta</th><th scope="col" className="p-3">Rol y permisos</th><th scope="col" className="p-3">Departamentos</th>{esSuperAdmin && <th scope="col" className="p-3">Acceso global</th>}</tr></thead>
                 <tbody>{usuarios.map((usuario) => (

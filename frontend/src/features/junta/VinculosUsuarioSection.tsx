@@ -119,7 +119,7 @@ export function VinculosUsuarioSection({ condominioId, usuario, onCerrar }: Prop
             </form>
             {departamentos.length === 0 && <Alert tone="info">Primero registra departamentos en la sección Estructura.</Alert>}
             {vinculos.length === 0 ? <p>No hay departamentos vinculados a este usuario en el condominio.</p> : (
-              <div className="overflow-x-auto">
+              <div className="lista-acotada" role="region" aria-label="Departamentos vinculados" tabIndex={0}>
                 <table className="w-full text-left text-sm">
                   <caption className="sr-only">Vínculos de departamentos del usuario seleccionado</caption>
                   <thead><tr className="border-b border-line"><th scope="col" className="p-3">Departamento</th><th scope="col" className="p-3">Relación</th><th scope="col" className="p-3">Estado del vínculo</th><th scope="col" className="p-3">Acciones</th></tr></thead>

@@ -165,7 +165,7 @@ function DetalleIncidencia({ id }: { id: string }) {
             <Card>
               <CardHeader title="Avisos de la asignación" description="El estado ENVIADO no prueba entrega." />
               <CardBody>
-                <ul className="space-y-2 text-sm">
+                <ul className="lista-acotada space-y-2 text-sm" aria-label="Avisos de la asignación" tabIndex={0}>
                   {avisos.map((aviso, indice) => (
                     <li key={`${aviso.asignacion_id}-${aviso.destinatario_tipo}-${indice}`} className="flex flex-wrap justify-between gap-2 border-b border-line py-1 last:border-0">
                       <span className="font-medium">

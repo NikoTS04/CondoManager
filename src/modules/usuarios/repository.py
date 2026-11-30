@@ -11,8 +11,11 @@ from src.core.models_audit import AuditoriaLogORM
 from src.modules.condominios.models import Condominio, Departamento, Edificio
 from src.modules.usuarios.models import Usuario, UsuarioDepartamento, UsuarioRol
 from src.modules.usuarios.schemas import (
+    CandidatoUsuario,
     CuentaUsuarioConRolResponse,
     CuentaUsuarioResponse,
+    UnidadCandidato,
+    UsoSelector,
     UsuarioDTO,
     VinculoDepartamentoDTO,
     VinculoUsuarioResponse,
@@ -74,6 +77,7 @@ class SQLAlchemyUsuariosRepository:
     async def perfil(self, usuario: Usuario, condominio_id=None) -> UsuarioDTO | None:
         rol = "SUPERADMIN" if usuario.es_superadmin else None
         cid = None
+        nombre_condominio = None
         vinculos = []
         if not usuario.es_superadmin:
             contexto = next(
@@ -82,6 +86,7 @@ class SQLAlchemyUsuariosRepository:
             if contexto is None:
                 return None
             rol, cid = contexto["rol"], contexto["id"]
+            nombre_condominio = contexto["nombre"]
             rows = await self.session.execute(
                 select(UsuarioDepartamento, Departamento)
                 .join(Departamento, UsuarioDepartamento.departamento_id == Departamento.id)
@@ -108,6 +113,7 @@ class SQLAlchemyUsuariosRepository:
             apellido=usuario.apellido,
             rol=rol,
             condominio_id=cid,
+            condominio_nombre=nombre_condominio,
             departamentos=vinculos,
         )
 
@@ -163,6 +169,66 @@ class SQLAlchemyUsuariosRepository:
             )
             for usuario, asignacion in rows
         ]
+
+    async def candidatos(
+        self, cid: UUID, actor_id: UUID, uso: UsoSelector, q: str, limit: int, offset: int
+    ) -> list[CandidatoUsuario]:
+        unidades = (
+            select(
+                UsuarioDepartamento.usuario_id,
+                Departamento.id.label("departamento_id"),
+                Edificio.nombre_bloque.label("edificio_nombre"),
+                Departamento.numero,
+                UsuarioDepartamento.tipo_relacion,
+            )
+            .join(Departamento, UsuarioDepartamento.departamento_id == Departamento.id)
+            .join(Edificio, Departamento.edificio_id == Edificio.id)
+            .where(
+                Edificio.condominio_id == cid,
+                Departamento.activo.is_(True),
+                UsuarioDepartamento.es_activo.is_(True),
+            )
+        )
+        personas = select(Usuario.id, Usuario.nombre, Usuario.apellido, Usuario.email).where(
+            Usuario.es_superadmin.is_(False), Usuario.id != actor_id
+        )
+        if uso != "ASIGNACION":
+            personas = personas.join(UsuarioRol, UsuarioRol.usuario_id == Usuario.id).where(
+                UsuarioRol.condominio_id == cid
+            )
+            if uso == "SALIENTE_INQUILINO":
+                personas = personas.where(
+                    unidades.where(
+                        UsuarioDepartamento.usuario_id == Usuario.id,
+                        UsuarioDepartamento.tipo_relacion == "INQUILINO",
+                    ).exists()
+                )
+            else:
+                personas = personas.where(UsuarioRol.es_activo.is_(True))
+                if uso == "SALIENTE_JUNTA":
+                    personas = personas.where(UsuarioRol.rol == "ADMIN_JUNTA")
+        if q:
+            personas = personas.where(
+                or_(
+                    (Usuario.nombre + " " + Usuario.apellido).icontains(q, autoescape=True),
+                    Usuario.email.icontains(q, autoescape=True),
+                )
+            )
+        filas = await self.session.execute(
+            personas.order_by(Usuario.apellido, Usuario.nombre, Usuario.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        pagina = {u.id: CandidatoUsuario(**u) for u in filas.mappings()}
+        if pagina:
+            relaciones = await self.session.execute(
+                unidades.where(UsuarioDepartamento.usuario_id.in_(pagina)).order_by(
+                    Edificio.nombre_bloque, Departamento.numero, Departamento.id
+                )
+            )
+            for unidad in relaciones.mappings():
+                pagina[unidad.usuario_id].unidades.append(UnidadCandidato(**unidad))
+        return list(pagina.values())
 
     async def ultimo_hash(self, condominio_id: UUID) -> str | None:
         return await self.session.scalar(
