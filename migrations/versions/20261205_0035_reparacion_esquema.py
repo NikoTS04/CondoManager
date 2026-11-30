@@ -24,10 +24,7 @@ def upgrade():
         ("inicio_job", "TIMESTAMPTZ"),
         ("fin_job", "TIMESTAMPTZ"),
     ):
-        op.execute(
-            f"ALTER TABLE {TABLA_REINTENTOS} "
-            f"ADD COLUMN IF NOT EXISTS {columna} {tipo}"
-        )
+        op.execute(f"ALTER TABLE {TABLA_REINTENTOS} ADD COLUMN IF NOT EXISTS {columna} {tipo}")
     op.execute(
         f"""
         CREATE UNIQUE INDEX IF NOT EXISTS uq_excepcion_job_reintento
