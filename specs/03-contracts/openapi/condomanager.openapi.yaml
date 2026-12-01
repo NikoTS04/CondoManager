@@ -41,6 +41,12 @@ paths:
     $ref: './repartos-incidencias.paths.yaml#/paths/reparto'
   /pagos/cargos-incidencias:
     $ref: './repartos-incidencias.paths.yaml#/paths/cargos'
+  /pagos/cuotas-pendientes:
+    $ref: './pagos-pendientes.paths.yaml#/paths/cuotas'
+  /incidencias/categorias:
+    $ref: './incidencias.paths.yaml#/paths/~1incidencias~1categorias'
+  /incidencias/alertas:
+    $ref: './incidencias.paths.yaml#/paths/~1incidencias~1alertas'
   /excepciones:
     $ref: './excepciones.paths.yaml#/paths/~1excepciones'
   /excepciones/{id}:

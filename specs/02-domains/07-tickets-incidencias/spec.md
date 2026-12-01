@@ -19,7 +19,7 @@ El flujo vigente mantiene la clasificación, priorización y asignación bajo re
 
 ## 3. Responsabilidades del Dominio
 
-- Recibir una incidencia con ubicación, descripción, urgencia declarada y evidencia opcional.
+- Recibir categoría fija, alcance, descripción, urgencia y evidencia; generar ubicación desde la unidad autorizada y advertir posibles duplicados según el [contrato del portal](../../05-api/portal-residente-pagos-incidencias.md).
 - Conservar el ciclo de vida y las transiciones válidas del ticket.
 - Asociar un responsable interno o proveedor compatible y un plazo de atención.
 - Conservar comentarios, diagnósticos, costos, evidencias y cambios de estado.

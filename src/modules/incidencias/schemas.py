@@ -15,6 +15,8 @@ from pydantic import (
     model_validator,
 )
 
+from src.modules.incidencias.categorias import CategoriaReporte
+
 
 class Urgencia(StrEnum):
     BAJA = "BAJA"
@@ -29,14 +31,39 @@ Categoria = Annotated[
 ]
 
 
+class AlcanceIncidencia(StrEnum):
+    EDIFICIO = "EDIFICIO"
+    CONDOMINIO = "CONDOMINIO"
+
+
+class CategoriasIncidenciaDTO(BaseModel):
+    items: list[CategoriaReporte]
+
+
+class AlertaIncidenciaDTO(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    categoria: str
+    categoria_confirmada: str | None
+    ubicacion: str
+    alcance: AlcanceIncidencia
+    estado: Literal["REGISTRADO", "ASIGNADO", "EN_PROCESO", "RESUELTO"]
+    creado_en: datetime
+
+
+class AlertasIncidenciasDTO(BaseModel):
+    items: list[AlertaIncidenciaDTO]
+    hay_mas: bool
+
+
 class CrearIncidencia(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     departamento_id: UUID
-    ubicacion: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)
-    ]
-    categoria: Categoria
+    alcance: AlcanceIncidencia = AlcanceIncidencia.EDIFICIO
+    confirmar_duplicado: bool = False
+    categoria: CategoriaReporte
     descripcion: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
     ]
@@ -50,6 +77,7 @@ class ReporteIncidenciaDTO(BaseModel):
     id: UUID
     departamento_id: UUID
     ubicacion: str
+    alcance: AlcanceIncidencia
     categoria: str
     descripcion: str
     urgencia: Urgencia

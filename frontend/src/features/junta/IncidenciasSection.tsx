@@ -71,6 +71,7 @@ export function IncidenciasSection() {
                       </time>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {incidencia.alcance === "CONDOMINIO" && <Badge tone="info">Todo el condominio</Badge>}
                       <Badge tone={urgente ? "danger" : "neutral"}>
                         {NIVELES_INCIDENCIA[prioridad]}{incidencia.prioridad === null ? " · reportada" : ""}
                       </Badge>

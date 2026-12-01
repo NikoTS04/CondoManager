@@ -278,8 +278,8 @@ function ResidenteContent() {
       )}
 
       {activeTab === "pagos" && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-1">
+        <div className="grid gap-6 xl:grid-cols-2">
+          <div>
             {loadingInitial ? <Spinner label="Cargando formulario de pago…" /> : (
             <ReportarPagoForm
               key={departamentoId}
@@ -289,7 +289,7 @@ function ResidenteContent() {
             />
             )}
           </div>
-          <div className="lg:col-span-2">
+          <div>
             <ComprobantesList
               comprobantes={comprobantes}
               departamentoId={departamentoId}
@@ -306,7 +306,7 @@ function ResidenteContent() {
       )}
 
       {activeTab === "incidencias" && user?.rol === "RESIDENTE" && (
-        <IncidenciasResidente departamentoId={departamentoId} cargandoDepartamento={loadingInitial} />
+        <IncidenciasResidente key={departamentoId} departamentoId={departamentoId} departamento={deptoActual} cargandoDepartamento={loadingInitial} />
       )}
 
       {activeTab === "cuenta" && (

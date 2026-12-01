@@ -10,6 +10,28 @@ const { outputText } = ts.transpileModule(source, {
 const api = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 const apiURL = (url) => new URL(url, "http://localhost");
 
+test("el portal consulta obligaciones y avisos privados sin caché y conserva el conflicto de duplicado", async (t) => {
+  const solicitudes = [];
+  const mock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    solicitudes.push({ url: apiURL(url), init });
+    return new Response(JSON.stringify({ items: [], cuotas: [] }));
+  });
+  const controller = new AbortController();
+  await api.listarCuotasPendientes("unidad & 1", controller.signal);
+  await api.listarCargosIncidencias("unidad & 1", controller.signal);
+  await api.listarCategoriasIncidencia(controller.signal);
+  await api.listarAlertasIncidencia("unidad & 1", 50, controller.signal);
+  assert.equal(solicitudes[0].url.pathname, "/api/v1/pagos/cuotas-pendientes");
+  assert.equal(solicitudes[0].url.searchParams.get("departamento_id"), "unidad & 1");
+  assert.equal(solicitudes[3].url.searchParams.get("offset"), "50");
+  assert.ok(solicitudes.every((s) => s.init.cache === "no-store" && s.init.signal === controller.signal));
+  mock.mock.mockImplementation(async () => new Response(JSON.stringify({
+    error_code: "INCIDENCIA_DUPLICADA", mensaje: "Confirma el reporte", detalles: { items: [{ id: "abierto" }] },
+  }), { status: 409 }));
+  await assert.rejects(api.registrarIncidencia(new FormData(), "clave"),
+    (e) => e.status === 409 && e.errorCode === "INCIDENCIA_DUPLICADA" && e.detalles.items[0].id === "abierto");
+});
+
 test("las cuotas reales se consultan por contexto/periodo sin caché y la emisión conserva el conflicto", async (t) => {
   let solicitud;
   const mock = t.mock.method(globalThis, "fetch", async (url, init) => {

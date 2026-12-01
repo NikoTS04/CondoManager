@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CreditCard, Send } from "lucide-react";
 import { Field, Input, Select } from "@/components/ui/Field";
-import { MoneyInput } from "@/components/ui/MoneyInput";
 import { FileDropzone } from "@/components/ui/FileDropzone";
 import { ConfirmDialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardBody } from "@/components/ui/Card";
 import { Alert } from "@/components/ui/Alert";
 import { MoneyAmount } from "@/components/domain/MoneyAmount";
-import { addMoney, isPositiveMoney, formatMoney } from "@/lib/money";
-import { listarCargosIncidencias, reportarPago, type CargoIncidencia, type ComprobantePago } from "@/lib/api";
+import { addMoney, compareMoney, isPositiveMoney, formatMoney } from "@/lib/money";
+import { listarCuotasPendientes, listarCargosIncidencias, reportarPago, type CuotasPendientes, type CargoIncidencia, type ComprobantePago } from "@/lib/api";
+import { formatDate } from "@/lib/format";
+import { SeleccionPago } from "./SeleccionPago";
 
 function getTodayLima(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -34,15 +35,26 @@ export function ReportarPagoForm({
 }: ReportarPagoFormProps) {
   const [banco, setBanco] = useState<string>("YAPE");
   const [numeroOperacion, setNumeroOperacion] = useState<string>("");
-  const [montoPago, setMontoPago] = useState<string>("");
   const [fechaOperacion, setFechaOperacion] = useState<string>(getTodayLima());
   const [voucherFile, setVoucherFile] = useState<File | null>(null);
   const [destino, setDestino] = useState<"CUOTAS" | "INCIDENCIAS">("CUOTAS");
   const [cargos, setCargos] = useState<CargoIncidencia[]>([]);
+  const [cuotas, setCuotas] = useState<CuotasPendientes | null>(null);
+  const [seleccionCuotas, setSeleccionCuotas] = useState<string[]>([]);
+  const [errorCuotas, setErrorCuotas] = useState("");
+  const [cargandoCuotas, setCargandoCuotas] = useState(true);
+  const [completo, setCompleto] = useState(false);
+  const enCurso = useRef(false);
+  const vigente = useRef(true);
   const [seleccion, setSeleccion] = useState<string[]>([]);
   const [errorCargos, setErrorCargos] = useState("");
   const [cargandoCargos, setCargandoCargos] = useState(true);
   const [revisionCargos, setRevisionCargos] = useState(0);
+
+  useEffect(() => {
+    vigente.current = true;
+    return () => { vigente.current = false; };
+  }, []);
 
   useEffect(() => {
     const control = new AbortController();
@@ -50,8 +62,25 @@ export function ReportarPagoForm({
     setCargos([]);
     setErrorCargos("");
     setCargandoCargos(true);
-    setDestino("CUOTAS");
-    setMontoPago("");
+    setCuotas(null);
+    setSeleccionCuotas([]);
+    setErrorCuotas("");
+    setCargandoCuotas(true);
+    setCompleto(false);
+    if (!departamentoId) {
+      setCargandoCuotas(false);
+      setCargandoCargos(false);
+      setErrorCuotas("Selecciona una unidad vinculada.");
+      setErrorCargos("Selecciona una unidad vinculada.");
+      return () => control.abort();
+    }
+    listarCuotasPendientes(departamentoId, control.signal)
+      .then((data) => {
+        if (data.departamento_id !== departamentoId) throw new Error("Unidad incorrecta");
+        if (!control.signal.aborted) setCuotas(data);
+      })
+      .catch(() => { if (!control.signal.aborted) setErrorCuotas("No pudimos consultar tus cuotas pendientes."); })
+      .finally(() => { if (!control.signal.aborted) setCargandoCuotas(false); });
     listarCargosIncidencias(departamentoId, control.signal)
       .then((lista) => { if (!control.signal.aborted) setCargos(lista); })
       .catch(() => { if (!control.signal.aborted) setErrorCargos("No pudimos consultar los cargos de incidencias."); })
@@ -60,8 +89,28 @@ export function ReportarPagoForm({
   }, [departamentoId, revisionCargos]);
 
   const pendientes = cargos.filter((c) => c.estado === "PENDIENTE");
-  const totalSeleccionado = addMoney(...pendientes.filter((c) => seleccion.includes(c.id)).map((c) => c.pendiente));
-  const montoReportado = destino === "INCIDENCIAS" ? totalSeleccionado : montoPago;
+  const monedaCargos = pendientes[0]?.moneda ?? cuotas?.moneda ?? "PEN";
+  const monedasMixtas = pendientes.some((c) => c.moneda !== monedaCargos);
+  const totalCargos = addMoney(...pendientes.map((c) => c.pendiente));
+  const montoReportado = destino === "INCIDENCIAS"
+    ? addMoney(...pendientes.filter((c) => seleccion.includes(c.id)).map((c) => c.pendiente))
+    : addMoney(...(cuotas?.cuotas ?? []).filter((c) => seleccionCuotas.includes(c.cuota_id)).map((c) => c.monto_pagable));
+  const moneda = destino === "INCIDENCIAS" ? monedaCargos : cuotas?.moneda ?? "PEN";
+  const bloqueado = destino === "INCIDENCIAS"
+    ? cargandoCargos || !!errorCargos || monedasMixtas || seleccion.length === 0
+    : cargandoCuotas || !!errorCuotas || !cuotas || seleccionCuotas.length === 0;
+  const items = destino === "INCIDENCIAS" ? pendientes.map((c) => ({
+    id: c.id, concepto: c.concepto, detalle: `Incidencia ${c.incidencia_id.slice(0, 8)} · Pendiente`, importe: c.pendiente,
+  })) : (cuotas?.cuotas ?? []).map((c) => ({
+    id: c.cuota_id, concepto: c.concepto,
+    detalle: `Vence ${formatDate(c.fecha_vencimiento)} · Pendiente ${formatMoney(c.monto_pendiente, moneda)}`,
+    importe: c.monto_pagable,
+  }));
+
+  function cambiarSeleccion(ids: string[]) {
+    setCompleto(ids.length > 0 && ids.length === items.length);
+    if (destino === "CUOTAS") setSeleccionCuotas(ids); else setSeleccion(ids);
+  }
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -84,7 +133,7 @@ export function ReportarPagoForm({
     e.preventDefault();
     setAlertState(null);
     if (!departamentoId) return;
-    if (destino === "INCIDENCIAS" && (cargandoCargos || errorCargos || seleccion.length === 0)) {
+    if (bloqueado) {
       setAlertState({ tone: "warning", title: "Selecciona los conceptos",
         message: "Consulta los cargos pendientes y elige al menos uno antes de reportar." });
       return;
@@ -96,9 +145,10 @@ export function ReportarPagoForm({
       errors.numeroOperacion = "Ingresa el número de operación bancaria.";
     }
 
-    if (!isPositiveMoney(montoReportado)) {
-      errors.monto = "Ingresa un monto válido mayor a 0.";
+    if (!isPositiveMoney(montoReportado) || compareMoney(montoReportado, "9999999999.99") > 0) {
+      errors.monto = "Selecciona obligaciones por un importe válido dentro del límite del comprobante.";
     }
+    if (destino === "INCIDENCIAS" && seleccion.length > 100) errors.monto = "Selecciona como máximo 100 cargos por comprobante.";
 
     if (!fechaOperacion) {
       errors.fecha = "Selecciona la fecha de la operación.";
@@ -115,6 +165,8 @@ export function ReportarPagoForm({
   }
 
   async function handleConfirmSubmit() {
+    if (enCurso.current || bloqueado) return;
+    enCurso.current = true;
     setIsSubmitting(true);
     setAlertState(null);
 
@@ -130,6 +182,8 @@ export function ReportarPagoForm({
         archivo_voucher: voucherFile,
       });
 
+      if (!vigente.current) return;
+
       setConfirmOpen(false);
 
       if (res.ok) {
@@ -141,7 +195,6 @@ export function ReportarPagoForm({
             : "Recibimos tu comprobante en revisión. El reporte no cancela la deuda hasta su aprobación.",
         });
         setNumeroOperacion("");
-        setMontoPago("");
         setFechaOperacion(getTodayLima());
         setVoucherFile(null);
         setRevisionCargos((n) => n + 1);
@@ -178,7 +231,8 @@ export function ReportarPagoForm({
       setConfirmOpen(false);
       setAlertState({ tone: "danger", title: "No pudimos enviar el comprobante", message: error instanceof Error ? error.message : "Comprueba la conexión e inténtalo de nuevo." });
     } finally {
-      setIsSubmitting(false);
+      enCurso.current = false;
+      if (vigente.current) setIsSubmitting(false);
     }
   }
 
@@ -187,7 +241,7 @@ export function ReportarPagoForm({
       <Card>
         <CardHeader
           title="Reportar Comprobante"
-          description="Registra tu transferencia o depósito para conciliar tus cuotas pendientes."
+          description="Selecciona lo que pagaste. El importe se calcula automáticamente; cada comprobante cubre un grupo."
           icon={<CreditCard className="h-5 w-5 text-brand-600" aria-hidden />}
         />
 
@@ -203,50 +257,45 @@ export function ReportarPagoForm({
             </Alert>
           )}
 
-          <form onSubmit={handleFormSubmit} className="space-y-4">
+          <section className="space-y-2 rounded-lg bg-canvas p-4" aria-label="Resumen de deuda">
+            <h3 className="font-semibold">Todo lo que tienes por pagar</h3>
+            <p className="text-sm">Cuotas de mantenimiento: {cargandoCuotas ? "Consultando…" : errorCuotas ? "Consulta no disponible" : formatMoney(cuotas?.total_pendiente, cuotas?.moneda)}</p>
+            <p className="text-sm">Conceptos de incidencias: {cargandoCargos ? "Consultando…" : errorCargos || monedasMixtas ? "Consulta no disponible" : formatMoney(totalCargos, monedaCargos)}</p>
+            {!cargandoCuotas && !cargandoCargos && !errorCuotas && !errorCargos && !monedasMixtas && cuotas && cuotas.moneda === monedaCargos &&
+              <p className="font-semibold">Deuda total: {formatMoney(addMoney(cuotas.total_pendiente, totalCargos), cuotas.moneda)}</p>}
+            {cuotas && cuotas.total_pagable !== cuotas.total_pendiente && <p className="text-xs text-muted">Cuotas pagables hoy: {formatMoney(cuotas.total_pagable, cuotas.moneda)}. Algunos componentes todavía no son imputables.</p>}
+            <p className="text-xs text-muted">Los comprobantes en revisión no reducen esta deuda.</p>
+          </section>
+          <form onSubmit={handleFormSubmit}>
+          <fieldset disabled={isSubmitting || confirmOpen} className="space-y-4">
             <Field label="Destino del comprobante">
               <Select value={destino} onChange={(e) => {
                 setDestino(e.target.value as "CUOTAS" | "INCIDENCIAS");
+                setSeleccion([]);
+                setSeleccionCuotas([]);
+                setCompleto(false);
                 setFieldErrors({});
               }}>
                 <option value="CUOTAS">Cuotas de mantenimiento</option>
                 <option value="INCIDENCIAS">Conceptos de incidencias</option>
               </Select>
             </Field>
-            {destino === "INCIDENCIAS" && (
+            {
               <fieldset className="space-y-3 rounded-lg border border-line p-3">
-                <legend className="text-sm font-semibold">Elige los conceptos que pagaste</legend>
-                {cargandoCargos && <p role="status">Cargando conceptos…</p>}
-                {errorCargos && <Alert tone="danger">{errorCargos}</Alert>}
-                {!cargandoCargos && !errorCargos && (
-                  <>
-                    {pendientes.length > 0 && <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={seleccion.length === pendientes.length}
-                        onChange={(e) => setSeleccion(e.target.checked ? pendientes.map((c) => c.id) : [])} />
-                      Seleccionar todos los pendientes
-                    </label>}
-                    <ul className="max-h-64 space-y-2 overflow-y-auto">
-                      {cargos.map((c) => <li key={c.id}>
-                        <label className="flex items-start gap-2 text-sm">
-                          <input type="checkbox" disabled={c.estado === "PAGADO"}
-                            checked={seleccion.includes(c.id)}
-                            onChange={(e) => setSeleccion((actual) => e.target.checked
-                              ? [...actual, c.id] : actual.filter((id) => id !== c.id))} />
-                          <span>{c.concepto} · {formatMoney(c.pendiente, c.moneda)}
-                            <span className="block text-xs text-muted">
-                              Incidencia {c.incidencia_id.slice(0, 8)} · {c.estado === "PAGADO" ? "Pagado" : "Pendiente"}
-                            </span>
-                          </span>
-                        </label>
-                      </li>)}
-                    </ul>
-                    {cargos.length === 0 && <p className="text-sm text-muted">No tienes cargos de incidencias.</p>}
-                    <p className="font-semibold" aria-live="polite">Total seleccionado: {formatMoney(totalSeleccionado, cargos[0]?.moneda)}</p>
-                    <p className="text-xs text-muted">El comprobante se aplicará solo a estos conceptos cuando Junta lo apruebe. No incluye cuotas.</p>
-                  </>
-                )}
+                <legend className="text-sm font-semibold">Elige las obligaciones que pagaste</legend>
+                {(destino === "CUOTAS" ? cargandoCuotas : cargandoCargos) ? <p role="status">Cargando obligaciones…</p>
+                  : (destino === "CUOTAS" ? errorCuotas : errorCargos || (monedasMixtas ? "No se pueden mezclar monedas en un comprobante." : "")) ?
+                    <Alert tone="danger" action={<Button variant="secondary" onClick={() => setRevisionCargos((n) => n + 1)}>Reintentar</Button>}>{destino === "CUOTAS" ? errorCuotas : errorCargos || "No se pueden mezclar monedas."}</Alert>
+                  : <SeleccionPago items={items} seleccion={destino === "CUOTAS" ? seleccionCuotas : seleccion}
+                      onChange={cambiarSeleccion} moneda={moneda} completo={completo}
+                      onModoChange={(todo) => { cambiarSeleccion(todo ? items.map((i) => i.id) : []); setCompleto(todo); }} />}
+                <p className="font-semibold" aria-live="polite">Total seleccionado: {formatMoney(montoReportado, moneda)}</p>
+                <p className="text-xs text-muted">{destino === "CUOTAS"
+                  ? "La selección calcula el monto. Al aprobarse, el pago se aplica según la prelación: moras y cuotas más antiguas primero; no necesariamente a los periodos marcados."
+                  : "El comprobante se aplicará solo a estos conceptos cuando Junta lo apruebe. No incluye cuotas."}</p>
+                <Button variant="ghost" size="sm" onClick={() => setRevisionCargos((n) => n + 1)}>Actualizar deuda</Button>
               </fieldset>
-            )}
+            }
             <Field label="Canal o Banco de Pago" required>
               <Select value={banco} onChange={(e) => setBanco(e.target.value)}>
                 <option value="YAPE">Yape</option>
@@ -286,20 +335,10 @@ export function ReportarPagoForm({
               <Field
                 label="Monto Pagado"
                 required
-                hint="Monto exacto transferido"
+                hint="Calculado desde tu selección; debe coincidir con tu transferencia."
                 error={fieldErrors.monto}
               >
-                {destino === "INCIDENCIAS" ? <p className="py-2 font-semibold">{formatMoney(montoReportado, cargos[0]?.moneda)}</p> : <MoneyInput
-                  value={montoPago}
-                  placeholder="0.00"
-                  onValueChange={(val) => {
-                    setMontoPago(val);
-                    if (fieldErrors.monto) {
-                      setFieldErrors((prev) => ({ ...prev, monto: undefined }));
-                    }
-                  }}
-                  moneda="PEN"
-                />}
+                <p className="py-2 font-semibold" aria-live="polite">{formatMoney(montoReportado, moneda)}</p>
               </Field>
 
               <Field
@@ -333,10 +372,12 @@ export function ReportarPagoForm({
               type="submit"
               variant="primary"
               fullWidth
+              disabled={bloqueado}
               icon={<Send className="h-4 w-4" aria-hidden />}
             >
               Reportar Pago
             </Button>
+          </fieldset>
           </form>
         </CardBody>
       </Card>
@@ -348,12 +389,12 @@ export function ReportarPagoForm({
         confirmLabel="Confirmar y enviar"
         loading={isSubmitting}
         onConfirm={handleConfirmSubmit}
-        onCancel={() => setConfirmOpen(false)}
+        onCancel={() => { if (!enCurso.current) setConfirmOpen(false); }}
       >
         <p>
           Estás por reportar un comprobante de pago por{" "}
           <strong className="text-brand-700">
-            <MoneyAmount value={montoReportado || "0.00"} moneda={destino === "INCIDENCIAS" ? cargos[0]?.moneda : "PEN"} />
+            <MoneyAmount value={montoReportado} moneda={moneda} />
           </strong>{" "}
           para la <strong>unidad seleccionada</strong> en{" "}
           <strong>{banco}</strong> con el número de operación{" "}

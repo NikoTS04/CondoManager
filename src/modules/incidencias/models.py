@@ -9,11 +9,13 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     LargeBinary,
     Numeric,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,6 +28,10 @@ class Incidencia(Base):
         UniqueConstraint(
             "condominio_id", "reportante_id", "clave_idempotencia", name="uq_incidencia_operacion"
         ),
+        CheckConstraint("alcance IN ('EDIFICIO','CONDOMINIO')", name="ck_incidencia_alcance"),
+        Index("ix_incidencias_abiertas_contexto", "condominio_id", "alcance", "creado_en",
+              postgresql_where=text(
+                  "estado IN ('REGISTRADO','ASIGNADO','EN_PROCESO','RESUELTO')")),
         CheckConstraint("version >= 1", name="ck_incidencia_version"),
         CheckConstraint(
             "(categoria_confirmada IS NULL) = (prioridad IS NULL)",
@@ -67,6 +73,7 @@ class Incidencia(Base):
     clave_idempotencia: Mapped[UUID]
     hash_solicitud: Mapped[str] = mapped_column(Text)
     ubicacion: Mapped[str] = mapped_column(Text)
+    alcance: Mapped[str] = mapped_column(Text, server_default="EDIFICIO", default="EDIFICIO")
     categoria: Mapped[str] = mapped_column(Text)
     descripcion: Mapped[str] = mapped_column(Text)
     urgencia: Mapped[str] = mapped_column(Text)

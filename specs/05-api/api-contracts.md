@@ -69,8 +69,12 @@ la solicitud y el estado operativo de cada decisión.
 
 ### Registro de incidencias (CON-53)
 
-`POST /incidencias` admite multipart con `departamento_id`, `ubicacion`,
-`categoria`, `descripcion`, `urgencia` y una `evidencia` opcional. Exige una
+Ampliación normativa: [selección de pagos, ubicación automática, alcance y
+confirmación de duplicados](portal-residente-pagos-incidencias.md).
+
+`POST /incidencias` admite multipart con `departamento_id`, `alcance`,
+`categoria`, `descripcion`, `urgencia`, `confirmar_duplicado` y `evidencia` opcional.
+La ubicación la genera el servidor; la respuesta incluye alcance. Exige una
 sesión de residente con vínculo activo y `Idempotency-Key` UUID. Devuelve 201
 con el reporte `REGISTRADO` y 200 al repetir los mismos datos con la misma clave.
 Reutilizar la clave con otros datos devuelve 409. Una foto PNG o JPEG inválida o

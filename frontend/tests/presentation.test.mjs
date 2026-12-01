@@ -24,6 +24,8 @@ function loadComponent(path) {
 }
 
 const { ResumenCuenta } = loadComponent("features/residente/ResumenCuenta");
+const { SeleccionPago } = loadComponent("features/residente/SeleccionPago");
+const { ListaAvisos } = loadComponent("features/residente/AvisosIncidencias");
 const { ResumenSection } = loadComponent("features/junta/ResumenSection");
 const { MorasSection } = loadComponent("features/junta/MorasSection");
 const { CuotasSection } = loadComponent("features/junta/CuotasSection");
@@ -32,6 +34,22 @@ const { calcularCuotaNormalizada } = loadComponent("features/junta/calculos");
 const { ResultadoPago } = loadComponent("components/domain/ResultadoPago");
 const { ConciliacionSection } = loadComponent("features/junta/ConciliacionSection");
 const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
+
+test("selección de pago muestra obligaciones completas y los avisos generales identifican alcance", () => {
+  const html = render(SeleccionPago, {
+    items: [{ id: "cuota", concepto: "Cuota diciembre", detalle: "Pendiente", importe: "139.65" }],
+    seleccion: ["cuota"], onChange() {}, moneda: "PEN", completo: true, onModoChange() {},
+  });
+  assert.match(html, /Pago completo/);
+  assert.match(html, /Pago en partes/);
+  assert.match(html, /139\.65/);
+  assert.match(html, /type="checkbox"[^>]*checked/);
+  assert.doesNotMatch(html, /type="text"|inputmode="decimal"/);
+  const avisos = render(ListaAvisos, { items: [{ id: "i", categoria: "Ascensores", categoria_confirmada: null,
+    ubicacion: "Todo el condominio", alcance: "CONDOMINIO", estado: "EN_PROCESO", creado_en: "2026-12-01T12:00:00Z" }] });
+  assert.match(avisos, /Reportado para todo el condominio/);
+  assert.match(avisos, /Ascensores/);
+});
 const { ComunicadoEditor, ResolucionIncierta, CorreoOperacion } = loadComponent("features/junta/CorreoOperacion");
 
 test("correo exige previsualizar y resolver incertidumbre sin reenvío ciego", () => {

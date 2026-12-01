@@ -28,7 +28,7 @@ Esta decisión sustituye únicamente el transporte S3 del voucher durante este p
 ---
 
 ## 3. Disparadores y Eventos de Entrada
-1. **Reporte de Pago por Residente (UI Web/Móvil):** El residente envía foto del comprobante, banco emisor, número de operación bancaria, fecha y monto pagado.
+1. **Reporte de Pago por Residente (UI Web/Móvil):** El residente consulta obligaciones persistidas y selecciona pago completo o algunas obligaciones del grupo cuotas/incidencias. El importe es calculado, sin escritura manual. Conserva banco, operación, fecha y voucher; un comprobante por grupo. La selección de cuotas calcula importe sin cambiar la prelación al aprobar. Véase [contrato del portal](../05-api/portal-residente-pagos-incidencias.md).
 2. **Cron Nocturno de Vencimientos y Moras:** Diariamente a las 00:05 de `America/Lima`, recuperando fechas omitidas por cuota mensual vencida.
 3. **Acción de Conciliación por Administrador:** Aprobación o rechazo manual de comprobantes en la bandeja de tesorería.
 

@@ -624,6 +624,23 @@ async function recursoRequest<T>(ruta: string, init: RequestInit = {}): Promise<
 }
 
 export type UrgenciaIncidencia = "BAJA" | "MEDIA" | "ALTA" | "URGENTE";
+export type AlcanceIncidencia = "EDIFICIO" | "CONDOMINIO";
+
+export interface AlertaIncidencia {
+  id: string; categoria: string; categoria_confirmada: string | null;
+  ubicacion: string; alcance: AlcanceIncidencia;
+  estado: "REGISTRADO" | "ASIGNADO" | "EN_PROCESO" | "RESUELTO";
+  creado_en: string;
+}
+
+export function listarCategoriasIncidencia(signal?: AbortSignal): Promise<{ items: string[] }> {
+  return recursoRequest("/incidencias/categorias", { signal, cache: "no-store" });
+}
+
+export function listarAlertasIncidencia(departamentoId: string, offset = 0, signal?: AbortSignal): Promise<{ items: AlertaIncidencia[]; hay_mas: boolean }> {
+  const query = new URLSearchParams({ departamento_id: departamentoId, offset: String(offset), limit: "50" });
+  return recursoRequest(`/incidencias/alertas?${query}`, { signal, cache: "no-store" });
+}
 
 export const NIVELES_INCIDENCIA: Record<UrgenciaIncidencia, string> = {
   BAJA: "Baja", MEDIA: "Media", ALTA: "Alta", URGENTE: "Urgente",
@@ -633,6 +650,7 @@ interface ReporteIncidencia {
   id: string;
   departamento_id: string;
   ubicacion: string;
+  alcance: AlcanceIncidencia;
   categoria: string;
   descripcion: string;
   urgencia: UrgenciaIncidencia;
@@ -1400,6 +1418,21 @@ export interface CargoIncidencia {
   estado: "PENDIENTE" | "PAGADO";
 }
 
+export interface CuotaPendiente {
+  cuota_id: string; periodo: string; concepto: string; fecha_emision: string;
+  fecha_vencimiento: string; estado: string; monto_total_exigible: string;
+  monto_pagado: string; monto_pendiente: string; monto_pagable: string;
+}
+
+export interface CuotasPendientes {
+  departamento_id: string; condominio_id: string; moneda: "PEN" | "USD";
+  total_pendiente: string; total_pagable: string; cuotas: CuotaPendiente[];
+}
+
+export function listarCuotasPendientes(departamentoId: string, signal?: AbortSignal): Promise<CuotasPendientes> {
+  return recursoRequest(`/pagos/cuotas-pendientes?${new URLSearchParams({ departamento_id: departamentoId })}`, { signal, cache: "no-store" });
+}
+
 function rutaReparto(iid: string, aid: string) {
   return `/incidencias/${encodeURIComponent(iid)}/costos/${encodeURIComponent(aid)}/reparto`;
 }
@@ -1422,7 +1455,7 @@ export function publicarReparto(iid: string, aid: string, datos: ConfiguracionRe
 }
 
 export function listarCargosIncidencias(departamentoId: string, signal?: AbortSignal): Promise<CargoIncidencia[]> {
-  return recursoRequest(`/pagos/cargos-incidencias?departamento_id=${encodeURIComponent(departamentoId)}`, { signal });
+  return recursoRequest(`/pagos/cargos-incidencias?departamento_id=${encodeURIComponent(departamentoId)}`, { signal, cache: "no-store" });
 }
 
 export async function subsanarVoucher(comprobanteId: string, archivo: File): Promise<void> {
