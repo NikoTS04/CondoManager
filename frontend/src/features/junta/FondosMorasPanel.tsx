@@ -10,13 +10,13 @@ import { consultarFondoMoras, consultarProrrateo, liberarMoras, listarAplicacion
   type AplicacionMoras, type ItemPresupuesto, type Moneda, type ReporteProrrateo, type ResumenFondoMoras } from "@/lib/api";
 import { isPositiveMoney, normalizeMoney } from "@/lib/money";
 
-export function FondosMorasPanel({ presupuestoId, version, periodo, moneda, items, soloLectura, disabled, onActualizado, onBusy }: {
+export function FondosMorasPanel({ presupuestoId, version, periodo, moneda, items, soloLectura, disabled, onActualizado, onBusy, edificioId }: {
   presupuestoId: string; version: number; periodo: string; moneda: Moneda; items: ItemPresupuesto[];
+  edificioId: string;
   soloLectura: boolean; disabled: boolean; onActualizado: () => Promise<void>; onBusy: (busy: boolean) => void;
 }) {
   const [reporte, setReporte] = useState<ReporteProrrateo | null>(null);
   const [aplicaciones, setAplicaciones] = useState<AplicacionMoras[]>([]);
-  const [edificioId, setEdificioId] = useState("");
   const [fondo, setFondo] = useState<ResumenFondoMoras | null>(null);
   const [itemId, setItemId] = useState("");
   const [monto, setMonto] = useState("");
@@ -29,14 +29,14 @@ export function FondosMorasPanel({ presupuestoId, version, periodo, moneda, item
 
   useEffect(() => {
     let vigente = true;
-    setReporte(null); setError(null);
-    Promise.all([consultarProrrateo(presupuestoId), listarAplicacionesMoras(presupuestoId)]).then(([r, a]) => {
+    setReporte(null); setError(null); setAplicaciones([]); setItemId("");
+    if (!edificioId) return;
+    Promise.all([consultarProrrateo(presupuestoId, edificioId), listarAplicacionesMoras(presupuestoId)]).then(([r, a]) => {
       if (!vigente) return;
       setReporte(r); setAplicaciones(a);
-      setEdificioId((id) => r.edificios.some((e) => e.id === id) ? id : r.edificios[0]?.id ?? "");
     }).catch((cause) => { if (vigente) setError(cause instanceof Error ? cause.message : "No se pudo consultar las coberturas."); });
     return () => { vigente = false; };
-  }, [presupuestoId, version, recarga]);
+  }, [presupuestoId, version, recarga, edificioId]);
 
   useEffect(() => {
     let vigente = true;
@@ -69,17 +69,19 @@ export function FondosMorasPanel({ presupuestoId, version, periodo, moneda, item
   }
 
   const bloqueado = disabled || busy || !reporte || !fondo;
+  if (!edificioId) return <section aria-label="Fondos de moras cobradas" className="rounded-xl border border-line p-4">
+    <h3 className="font-semibold">Financiar gastos con moras cobradas</h3>
+    <p className="mt-2 text-sm text-muted">Selecciona una torre arriba para consultar su fondo y cubrir sus gastos.</p>
+  </section>;
   return <section aria-label="Fondos de moras cobradas" className="space-y-3 rounded-xl border border-line p-4"
     onKeyDown={(event) => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Financiar gastos con moras cobradas</h3>
       <Button type="button" size="sm" variant="secondary" disabled={disabled || busy} onClick={() => void operar(async () => undefined)}>Actualizar</Button></div>
-    <p className="text-sm text-muted">Solo cobros conciliados. Reservar reduce el cargo a residentes; aprobar confirma sin descontar dos veces. No se importa caja histórica.</p>
+    <p className="text-sm text-muted">Usa las moras que ya se cobraron y cuyos pagos fueron aprobados. Reservar destina ese dinero a un gasto y reduce lo que pagarán los residentes; aprobar el presupuesto confirma esa cobertura sin volver a descontarla. Los cobros anteriores a la adopción del fondo no se suman automáticamente.</p>
     {error && <Alert tone="danger">{error}</Alert>}
     {mensaje && <Alert tone="success">{mensaje}</Alert>}
     {!reporte && !error && <p role="status">Consultando coberturas…</p>}
-    <Field label="Edificio del fondo"><Select disabled={busy || !reporte} value={edificioId} onChange={(e) => setEdificioId(e.target.value)}>
-      {reporte?.edificios.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-    </Select></Field>
+    {reporte && <p className="text-sm font-medium">Fondo de {reporte.edificios.find((e) => e.id === edificioId)?.nombre}</p>}
     {fondo && <dl className="grid gap-3 rounded-lg bg-canvas p-3 text-sm sm:grid-cols-2">
       {[['Disponible', fondo.saldo_disponible], ['Reservado', fondo.saldo_reservado], ['Aplicado a gastos', fondo.total_aplicado], ['Mora pendiente (no es caja)', fondo.mora_pendiente_cobro]].map(([label, value]) =>
         <div key={label}><dt className="text-muted">{label}</dt><dd className="font-semibold"><MoneyAmount value={value} moneda={moneda} /></dd></div>)}
@@ -87,7 +89,7 @@ export function FondosMorasPanel({ presupuestoId, version, periodo, moneda, item
     {!soloLectura && <fieldset disabled={bloqueado} className="grid gap-3 sm:grid-cols-2">
       <legend className="sr-only">Reservar cobertura de un gasto guardado</legend>
       <Field label="Gasto a cubrir"><Select value={itemId} onChange={(e) => setItemId(e.target.value)}><option value="">Seleccione un cargo</option>
-        {items.filter((i) => i.tipo_movimiento === "CARGO" && (i.metodo_asignacion !== "DIRECTO_EDIFICIO" || i.edificio_id === edificioId))
+        {items.filter((i) => i.tipo_movimiento === "CARGO" && reporte?.items.some((r) => r.id === i.id && r.asignaciones.some((a) => a.edificio_id === edificioId)))
           .map((i) => <option key={i.id} value={i.id}>{reporte?.items.find((r) => r.id === i.id)?.descripcion ?? i.descripcion ?? i.id}</option>)}
       </Select></Field>
       <Field label="Importe a cubrir"><MoneyInput value={monto} moneda={moneda} onValueChange={setMonto} /></Field>

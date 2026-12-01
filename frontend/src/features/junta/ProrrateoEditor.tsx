@@ -5,13 +5,15 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { MoneyInput } from "@/components/ui/MoneyInput";
+import { itemsDeTorre, modificarItemDeTorre, nuevoItemDeTorre } from "@/lib/presupuesto-torres";
 import { crearConceptoPresupuestal, listarConceptosPresupuestales, listarEdificios,
   type ConceptoPresupuestal, type Edificio, type ItemPresupuesto, type Moneda } from "@/lib/api";
 
 const CATEGORIAS = ["SERVICIOS_BASICOS", "MANTENIMIENTO_PREVENTIVO", "SEGURIDAD_Y_VIGILANCIA", "LIMPIEZA_Y_JARDINERIA", "GASTOS_ADMINISTRATIVOS", "IMPREVISTOS_Y_CONTINGENCIAS", "OBLIGACIONES_FINANCIADAS"];
 
-export function ProrrateoEditor({ cid, items, onChange, disabled, moneda }: {
+export function ProrrateoEditor({ cid, items, onChange, disabled, moneda, edificioId, sinDepartamentos }: {
   cid: string; items: ItemPresupuesto[]; onChange: (items: ItemPresupuesto[]) => void; disabled: boolean; moneda: Moneda;
+  edificioId: string; sinDepartamentos: boolean;
 }) {
   const [conceptos, setConceptos] = useState<ConceptoPresupuestal[]>([]);
   const [edificios, setEdificios] = useState<Edificio[]>([]);
@@ -40,8 +42,10 @@ export function ProrrateoEditor({ cid, items, onChange, disabled, moneda }: {
   }
 
   function cambiar(id: string, cambios: Partial<ItemPresupuesto>) {
-    onChange(items.map((item) => item.id === id ? { ...item, ...cambios } : item));
+    onChange(modificarItemDeTorre(items, id, cambios));
   }
+
+  const visibles = itemsDeTorre(items, edificioId);
 
   return <section className="space-y-4 rounded-xl border border-line p-4" aria-label="Detalle del prorrateo">
     <h3 className="font-semibold">Conceptos y reparto</h3>
@@ -60,16 +64,17 @@ export function ProrrateoEditor({ cid, items, onChange, disabled, moneda }: {
         <Field label="Concepto a agregar" className="min-w-0 flex-1"><Select value={seleccion} onChange={(e) => setSeleccion(e.target.value)}>
           <option value="">Seleccione un concepto</option>{conceptos.filter((c) => c.activo).map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.descripcion}</option>)}
         </Select></Field>
-        <Button type="button" variant="secondary" disabled={!seleccion || items.length >= 500} onClick={() => onChange([...items, {
-          id: crypto.randomUUID(), concepto_id: seleccion, monto_periodo: "0.00", seccion: "AACC",
-          tipo_movimiento: "CARGO", metodo_asignacion: "POR_PISOS", metodo_unitario: "EQUITATIVA",
-        }])}>Agregar ítem</Button>
+        <Button type="button" variant="secondary" disabled={!seleccion || sinDepartamentos || items.length >= 500} onClick={() => onChange([
+          ...items, nuevoItemDeTorre(crypto.randomUUID(), seleccion, edificioId),
+        ])}>Agregar ítem{edificioId ? " a esta torre" : ""}</Button>
       </div>
     </>}
-    {items.length > 0 && <div className="lista-acotada space-y-3 p-1" tabIndex={0} role="region" aria-label="Conceptos del presupuesto">{items.map((item) => {
+    {visibles.length === 0 && <p className="text-sm text-muted">No hay gastos asignados a esta vista. Los gastos de otras torres se conservan.</p>}
+    {visibles.length > 0 && <div className="lista-acotada space-y-3 p-1" tabIndex={0} role="region" aria-label="Conceptos del presupuesto">{visibles.map((item) => {
       const concepto = conceptos.find((c) => c.id === item.concepto_id);
       return <fieldset key={item.id} disabled={disabled} className="min-w-0 space-y-3 rounded-lg border border-line p-3">
         <legend className="px-2 text-sm font-semibold">{concepto?.codigo ?? "Concepto"} · {concepto?.descripcion ?? item.descripcion}</legend>
+        {item.metodo_asignacion !== "DIRECTO_EDIFICIO" && <p className="text-sm text-muted">Gasto compartido: los cambios afectan su asignación en todas las torres participantes.</p>}
         <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
           <Field label="Sección"><Select value={item.seccion} onChange={(e) => cambiar(item.id, { seccion: e.target.value as ItemPresupuesto["seccion"] })}>
             <option value="AACC">Áreas comunes</option><option value="EDIFICIO">Gastos del edificio</option><option value="CRONOGRAMA_AACC">Cronograma AACC</option>
@@ -77,10 +82,25 @@ export function ProrrateoEditor({ cid, items, onChange, disabled, moneda }: {
           <Field label="Movimiento"><Select value={item.tipo_movimiento} onChange={(e) => cambiar(item.id, { tipo_movimiento: e.target.value as ItemPresupuesto["tipo_movimiento"] })}><option value="CARGO">Cargo</option><option value="ABONO">Abono al reparto</option></Select></Field>
           <Field label="Importe del periodo"><MoneyInput moneda={moneda} value={item.monto_periodo} onValueChange={(v) => cambiar(item.id, { monto_periodo: v })} /></Field>
           <Field label="Asignación a edificios"><Select value={item.metodo_asignacion} onChange={(e) => cambiar(item.id, {
-            metodo_asignacion: e.target.value as ItemPresupuesto["metodo_asignacion"], asignaciones_explicitas: {},
-            edificio_id: e.target.value === "DIRECTO_EDIFICIO" ? edificios[0]?.id ?? null : null,
-          })}><option value="POR_PISOS">Común, por pisos</option><option value="DIRECTO_EDIFICIO">Exclusivo del edificio</option>{item.metodo_asignacion === "ASIGNACION_EXPLICITA" && <option value="ASIGNACION_EXPLICITA">Asignación explícita (gestionada por API)</option>}</Select></Field>
+            metodo_asignacion: e.target.value as ItemPresupuesto["metodo_asignacion"],
+            asignaciones_explicitas: e.target.value === "ASIGNACION_EXPLICITA" && edificioId ? { [edificioId]: item.monto_periodo } : {},
+            edificio_id: e.target.value === "DIRECTO_EDIFICIO" ? edificioId || edificios[0]?.id || null : null,
+          })}><option value="POR_PISOS">Común, por pisos</option><option value="DIRECTO_EDIFICIO">Exclusivo del edificio</option><option value="ASIGNACION_EXPLICITA">Asignación explícita por torre</option></Select></Field>
           {item.metodo_asignacion === "DIRECTO_EDIFICIO" && <Field label="Edificio"><Select value={item.edificio_id ?? ""} onChange={(e) => cambiar(item.id, { edificio_id: e.target.value })}><option value="">Seleccione</option>{edificios.map((e) => <option key={e.id} value={e.id}>{e.nombre_bloque}</option>)}</Select></Field>}
+          {item.metodo_asignacion === "ASIGNACION_EXPLICITA" && <div className="space-y-3 sm:col-span-2">
+            <p className="text-sm text-muted">Los importes de las torres deben sumar exactamente el importe del periodo. Registra el documento de sustento en Detalle y referencias.</p>
+            {edificios.map((e) => <div key={e.id} className="space-y-2">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Object.hasOwn(item.asignaciones_explicitas ?? {}, e.id)} onChange={(event) => {
+                const asignaciones = { ...item.asignaciones_explicitas };
+                if (event.target.checked) asignaciones[e.id] = "0.00";
+                else delete asignaciones[e.id];
+                cambiar(item.id, { asignaciones_explicitas: asignaciones });
+              }} />{e.nombre_bloque}</label>
+              {Object.hasOwn(item.asignaciones_explicitas ?? {}, e.id) && <Field label={`Importe de ${e.nombre_bloque}`}><MoneyInput moneda={moneda} value={item.asignaciones_explicitas?.[e.id] ?? "0.00"}
+                onValueChange={(value) => cambiar(item.id, { asignaciones_explicitas: { ...item.asignaciones_explicitas, [e.id]: value } })} /></Field>}
+            </div>)}
+            <Field label="Motivo de la asignación" required><Input value={item.motivo_asignacion ?? ""} maxLength={500} onChange={(e) => cambiar(item.id, { motivo_asignacion: e.target.value })} /></Field>
+          </div>}
           <Field label="Reparto dentro del edificio"><Select value={item.metodo_unitario ?? "EQUITATIVA"} onChange={(e) => cambiar(item.id, { metodo_unitario: e.target.value as ItemPresupuesto["metodo_unitario"] })}><option value="EQUITATIVA">Equitativo</option><option value="POR_ALICUOTA">Por coeficiente del edificio</option></Select></Field>
           {concepto?.categoria === "OBLIGACIONES_FINANCIADAS" && <>
             <Field label="Obligación financiada"><Input value={item.obligacion_referencia ?? ""} onChange={(e) => cambiar(item.id, { obligacion_referencia: e.target.value })} /></Field>

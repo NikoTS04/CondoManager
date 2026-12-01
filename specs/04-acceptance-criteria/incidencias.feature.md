@@ -4,7 +4,7 @@
   reporte completo sin foto, entonces el sistema devuelve el ID, persiste el
   estado `REGISTRADO` y encola un aviso por integrante activo de Junta del
   condominio.
-- **Campos obligatorios.** Dado un formulario sin ubicación, cuando el residente
+- **Campos obligatorios.** Dado un formulario sin descripción, cuando el residente
   intenta enviarlo, entonces ve el campo pendiente y conserva lo ingresado. La
   API rechaza la solicitud sin crear el ticket ni encolar el aviso.
 - **Reintento.** Dado un reporte registrado, cuando se reenvía con la misma clave
@@ -19,6 +19,17 @@
   portal, entonces encuentra sus incidencias de la más reciente a la más
   antigua y puede abrir cada detalle. Si Junta rechazó una, ve el motivo.
   No aparecen reportes de otros residentes, aunque compartan unidad.
+
+## Ubicación, alcance y avisos compartidos
+
+- Dada mi unidad, el formulario muestra torre, piso y departamento de solo lectura
+  y el servidor genera ubicación sin aceptar una torre ajena.
+- Nuevos reportes eligen categoría fija; fuera de catálogo se rechaza con 422.
+- Alcance CONDOMINIO registra ubicación Todo el condominio y etiquetas en bandejas.
+- Otro residente ve metadatos generales sin descripción ni evidencia; no ve
+  reportes exclusivos de otra torre ni obtiene acceso al detalle ajeno.
+- Un reporte abierto coincidente exige confirmación: sin ella 409; con ella 201;
+  repetir clave devuelve el mismo ID sin nuevos avisos. Cerrados no disparan aviso.
 
 ## CON-54 — Clasificar y priorizar tickets
 

@@ -10,6 +10,64 @@ const { outputText } = ts.transpileModule(source, {
 const api = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 const apiURL = (url) => new URL(url, "http://localhost");
 
+test("el portal consulta obligaciones y avisos privados sin caché y conserva el conflicto de duplicado", async (t) => {
+  const solicitudes = [];
+  const mock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    solicitudes.push({ url: apiURL(url), init });
+    return new Response(JSON.stringify({ items: [], cuotas: [] }));
+  });
+  const controller = new AbortController();
+  await api.listarCuotasPendientes("unidad & 1", controller.signal);
+  await api.listarCargosIncidencias("unidad & 1", controller.signal);
+  await api.listarCategoriasIncidencia(controller.signal);
+  await api.listarAlertasIncidencia("unidad & 1", 50, controller.signal);
+  assert.equal(solicitudes[0].url.pathname, "/api/v1/pagos/cuotas-pendientes");
+  assert.equal(solicitudes[0].url.searchParams.get("departamento_id"), "unidad & 1");
+  assert.equal(solicitudes[3].url.searchParams.get("offset"), "50");
+  assert.ok(solicitudes.every((s) => s.init.cache === "no-store" && s.init.signal === controller.signal));
+  mock.mock.mockImplementation(async () => new Response(JSON.stringify({
+    error_code: "INCIDENCIA_DUPLICADA", mensaje: "Confirma el reporte", detalles: { items: [{ id: "abierto" }] },
+  }), { status: 409 }));
+  await assert.rejects(api.registrarIncidencia(new FormData(), "clave"),
+    (e) => e.status === 409 && e.errorCode === "INCIDENCIA_DUPLICADA" && e.detalles.items[0].id === "abierto");
+});
+
+test("las cuotas reales se consultan por contexto/periodo sin caché y la emisión conserva el conflicto", async (t) => {
+  let solicitud;
+  const mock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    solicitud = { url, init };
+    return new Response(JSON.stringify({ emitido: true, cuotas: [{ monto_total_exigible: "139.65" }] }));
+  });
+  const controller = new AbortController();
+  const datos = await api.consultarCuotasPeriodo("condominio", "2026-12", controller.signal);
+  assert.equal(datos.cuotas[0].monto_total_exigible, "139.65");
+  assert.deepEqual(Object.fromEntries(apiURL(solicitud.url).searchParams), { condominio_id: "condominio", periodo: "2026-12" });
+  assert.equal(solicitud.init.cache, "no-store");
+  assert.equal(solicitud.init.signal, controller.signal);
+  mock.mock.mockImplementation(async () => new Response(JSON.stringify({
+    error_code: "LOTE_YA_EMITIDO", mensaje: "El periodo ya tiene un lote persistido.",
+  }), { status: 409 }));
+  const resultado = await api.emitirLoteCuotas("2026-12", "condominio");
+  assert.equal(resultado.errorCode, "LOTE_YA_EMITIDO");
+  assert.equal(resultado.status, 409);
+  assert.equal(resultado.incierto, false);
+  mock.mock.mockImplementation(async () => { throw new TypeError("Respuesta perdida"); });
+  assert.equal((await api.emitirLoteCuotas("2026-12", "condominio")).incierto, true);
+});
+
+test("el reporte transmite el filtro de torre y conserva la consulta completa sin filtro", async (t) => {
+  const solicitudes = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    solicitudes.push(apiURL(url));
+    return new Response("{}");
+  });
+  await api.consultarProrrateo("presupuesto", "torre-b");
+  await api.consultarProrrateo("presupuesto");
+  assert.equal(solicitudes[0].searchParams.get("edificio_id"), "torre-b");
+  assert.equal(solicitudes[1].pathname, "/api/v1/presupuestos/presupuesto/prorrateo");
+  assert.equal(solicitudes[1].search, "");
+});
+
 test("reparto conserva huella y clave; pago transmite destinos multipart separados", async (t) => {
   const solicitudes = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {

@@ -26,7 +26,6 @@ JUNTA = "admin@villabonita3.pe"
 async def reportar(client, headers, *, archivo=None, **cambios):
     datos = {
         "departamento_id": str(vinculo_piloto("102", "PROPIETARIO_TITULAR")["departamento_id"]),
-        "ubicacion": "Torre B, pasillo del piso 4",
         "categoria": "Iluminación",
         "descripcion": "La luminaria dejó de funcionar.",
         "urgencia": "MEDIA",
@@ -49,7 +48,7 @@ async def test_registro_persiste_auditoria_y_aviso_para_junta(api_usuarios, monk
     monkeypatch.setattr(settings, "MAILJET_ENABLED", False)
     client, base = api_usuarios
     headers = await residente(client)
-    incompleto = await reportar(client, headers, ubicacion="")
+    incompleto = await reportar(client, headers, descripcion="")
     assert incompleto.status_code == 422, incompleto.text
     async with base.sessions() as db:
         assert await db.scalar(select(Incidencia.id)) is None
@@ -92,7 +91,7 @@ async def test_reintento_concurrente_conserva_id_y_un_aviso(api_usuarios):
     primera, segunda = await asyncio.gather(reportar(client, headers), reportar(client, headers))
     assert {primera.status_code, segunda.status_code} == {200, 201}
     assert primera.json() == segunda.json()
-    conflicto = await reportar(client, headers, ubicacion="Otra ubicación")
+    conflicto = await reportar(client, headers, descripcion="Otro desperfecto")
     assert conflicto.status_code == 409, conflicto.text
     async with base.sessions() as db:
         assert await db.scalar(select(func.count()).select_from(Incidencia)) == 1
@@ -156,7 +155,7 @@ async def test_bandeja_prioriza_los_urgentes_segun_revision_y_conserva_original(
         await reportar(
             client,
             {**headers, "Idempotency-Key": str(uuid4())},
-            ubicacion="Torre A, entrada",
+            confirmar_duplicado="true",
         )
     ).json()
     junta = await login(client, JUNTA, "Admin123!")
@@ -297,10 +296,10 @@ async def test_mis_reportes_solo_lista_al_autor_incluso_en_una_unidad_compartida
             )
         )
     sesion_vecino = await login(client, vecino, "Moroso123!")
-    ajeno = await reportar(client, {**sesion_vecino, "Idempotency-Key": str(uuid4())})
+    ajeno = await reportar(client, {**sesion_vecino, "Idempotency-Key": str(uuid4())}, confirmar_duplicado="true")
     assert ajeno.status_code == 201, ajeno.text
 
-    segundo = await reportar(client, {**propios, "Idempotency-Key": str(uuid4())})
+    segundo = await reportar(client, {**propios, "Idempotency-Key": str(uuid4())}, confirmar_duplicado="true")
     assert segundo.status_code == 201, segundo.text
     pagina = await client.get(ruta, headers=propios, params={"limit": 1})
     assert pagina.status_code == 200, pagina.text

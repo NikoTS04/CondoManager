@@ -6,7 +6,7 @@ Alineados formalmente con OpenAPI 3.1: specs/03-contracts/openapi/condomanager.o
 import uuid
 from datetime import date
 from decimal import Decimal
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
 from fastapi import UploadFile
 from pydantic import (
@@ -17,6 +17,30 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+DineroPendiente = Annotated[str, Field(pattern=r"^\d+\.\d{2}$")]
+
+
+class CuotaPendienteDTO(BaseModel):
+    cuota_id: uuid.UUID
+    periodo: str
+    concepto: str
+    fecha_emision: date
+    fecha_vencimiento: date
+    estado: Literal["EMITIDA", "PENDIENTE", "PAGO_PARCIAL", "PAGADA", "VENCIDA", "EN_MORA"]
+    monto_total_exigible: DineroPendiente
+    monto_pagado: DineroPendiente
+    monto_pendiente: DineroPendiente
+    monto_pagable: DineroPendiente
+
+
+class CuotasPendientesDTO(BaseModel):
+    departamento_id: uuid.UUID
+    condominio_id: uuid.UUID
+    moneda: Literal["PEN", "USD"]
+    total_pendiente: DineroPendiente
+    total_pagable: DineroPendiente
+    cuotas: list[CuotaPendienteDTO]
 
 
 class ReportarPagoRequest(BaseModel):

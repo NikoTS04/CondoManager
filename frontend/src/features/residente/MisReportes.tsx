@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState, Spinner } from "@/components/ui/Feedback";
 import { ReportarIncidenciaForm } from "@/features/residente/ReportarIncidenciaForm";
-import { listarMisReportes, type BandejaIncidencias } from "@/lib/api";
+import { listarMisReportes, type BandejaIncidencias, type Departamento } from "@/lib/api";
+import { AvisosIncidencias, useAvisosIncidencias } from "./AvisosIncidencias";
 import { formatDateTime } from "@/lib/format";
 
 const TAMANO_PAGINA = 25;
@@ -60,6 +61,7 @@ function MisReportes({ onReportar, puedeReportar }: { onReportar: () => void; pu
               <li key={reporte.id} className="space-y-2 px-4 py-4 sm:px-6">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h3 className="break-words font-semibold">{reporte.ubicacion}</h3>
+                  {reporte.alcance === "CONDOMINIO" && <Badge tone="info">Todo el condominio</Badge>}
                   <Badge tone={rechazado ? "warning" : "info"}>
                     {rechazado ? "Rechazado" : "Registrado"}
                   </Badge>
@@ -99,26 +101,33 @@ function MisReportes({ onReportar, puedeReportar }: { onReportar: () => void; pu
 
 export function IncidenciasResidente({
   departamentoId,
+  departamento,
   cargandoDepartamento,
 }: {
   departamentoId: string;
+  departamento: Departamento | null;
   cargandoDepartamento: boolean;
 }) {
   const [reportando, setReportando] = useState(false);
+  const avisos = useAvisosIncidencias(cargandoDepartamento ? "" : departamentoId);
 
-  if (!reportando || !departamentoId) {
+  if (!reportando || !departamento) {
     return (
+      <div className="space-y-4">
+      {!!departamentoId && !cargandoDepartamento && <AvisosIncidencias consulta={avisos} />}
       <MisReportes
         onReportar={() => setReportando(true)}
-        puedeReportar={!!departamentoId && !cargandoDepartamento}
+        puedeReportar={!!departamento && !cargandoDepartamento}
       />
+      </div>
     );
   }
 
   return (
     <div className="space-y-3">
       <Button variant="ghost" onClick={() => setReportando(false)}>Volver a mis reportes</Button>
-      <ReportarIncidenciaForm key={departamentoId} departamentoId={departamentoId} />
+      <AvisosIncidencias consulta={avisos} />
+      <ReportarIncidenciaForm key={departamentoId} departamento={departamento} avisos={avisos.items} onSuccess={avisos.actualizar} />
     </div>
   );
 }

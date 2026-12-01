@@ -1,4 +1,45 @@
 paths:
+  /incidencias/categorias:
+    get:
+      operationId: listarCategoriasIncidencia
+      tags: [Incidencias]
+      summary: Consultar categorías fijas de reporte
+      description: Catálogo único para nuevos reportes; conserva las categorías históricas.
+      responses:
+        '200':
+          description: Catálogo compartido de nuevas incidencias
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/CategoriaReporte'}}
+        '401': {$ref: './condomanager.openapi.yaml#/components/responses/Error401'}
+  /incidencias/alertas:
+    get:
+      operationId: listarAlertasIncidencias
+      tags: [Incidencias]
+      summary: Consultar metadatos abiertos de mi torre y todo el condominio
+      description: Solo unidades vinculadas; no expone contenido privado ni autoriza consultar detalles ajenos.
+      parameters:
+        - {name: departamento_id, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 2147483647, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 50}}
+      responses:
+        '200':
+          description: Avisos mínimos; no habilita detalle ni evidencia ajenos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hay_mas]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AlertaIncidencia'}}
+                  hay_mas: {type: boolean}
+        '401': {$ref: './condomanager.openapi.yaml#/components/responses/Error401'}
+        '403': {$ref: './condomanager.openapi.yaml#/components/responses/Error403'}
+        '422': {$ref: './condomanager.openapi.yaml#/components/responses/Error422'}
   /incidencias:
     get:
       operationId: listarIncidencias
@@ -42,11 +83,13 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [departamento_id, ubicacion, categoria, descripcion, urgencia]
+              additionalProperties: false
+              required: [departamento_id, categoria, descripcion, urgencia]
               properties:
                 departamento_id: {type: string, format: uuid}
-                ubicacion: {type: string, minLength: 1, maxLength: 160}
-                categoria: {type: string, minLength: 1, maxLength: 80}
+                alcance: {type: string, enum: [EDIFICIO, CONDOMINIO], default: EDIFICIO}
+                confirmar_duplicado: {type: boolean, default: false}
+                categoria: {$ref: '#/components/schemas/CategoriaReporte'}
                 descripcion: {type: string, minLength: 1, maxLength: 2000}
                 urgencia: {$ref: '#/components/schemas/Urgencia'}
                 evidencia: {type: string, format: binary, description: Foto JPEG o PNG de hasta 3 MiB.}
@@ -55,7 +98,7 @@ paths:
         '200': {$ref: '#/components/responses/Registro'}
         '401': {$ref: './condomanager.openapi.yaml#/components/responses/Error401'}
         '403': {$ref: './condomanager.openapi.yaml#/components/responses/Error403'}
-        '409': {description: Esta clave ya se utilizó con otro reporte.}
+        '409': {description: Clave reutilizada o INCIDENCIA_DUPLICADA sin confirmar; detalles.items contiene metadatos mínimos.}
         '422': {$ref: './condomanager.openapi.yaml#/components/responses/Error422'}
   /incidencias/mis-reportes:
     get:
@@ -428,16 +471,32 @@ components:
                   estado: {const: REGISTRADO}
                   advertencia_evidencia: {type: [string, 'null']}
   schemas:
+    CategoriaReporte:
+      type: string
+      enum: [Iluminación, Ascensores, Plomería y filtraciones, Electricidad, Limpieza, Seguridad y portones, Áreas comunes, Otros]
+    AlertaIncidencia:
+      type: object
+      additionalProperties: false
+      required: [id, categoria, categoria_confirmada, ubicacion, alcance, estado, creado_en]
+      properties:
+        id: {type: string, format: uuid}
+        categoria: {type: string}
+        categoria_confirmada: {type: [string, 'null']}
+        ubicacion: {type: string}
+        alcance: {type: string, enum: [EDIFICIO, CONDOMINIO]}
+        estado: {type: string, enum: [REGISTRADO, ASIGNADO, EN_PROCESO, RESUELTO]}
+        creado_en: {type: string, format: date-time}
     Urgencia:
       type: string
       enum: [BAJA, MEDIA, ALTA, URGENTE]
     ReporteIncidencia:
       type: object
-      required: [id, departamento_id, ubicacion, categoria, descripcion, urgencia, creado_en, tiene_evidencia]
+      required: [id, departamento_id, ubicacion, alcance, categoria, descripcion, urgencia, creado_en, tiene_evidencia]
       properties:
         id: {type: string, format: uuid}
         departamento_id: {type: string, format: uuid}
         ubicacion: {type: string}
+        alcance: {type: string, enum: [EDIFICIO, CONDOMINIO]}
         categoria: {type: string}
         descripcion: {type: string}
         urgencia: {$ref: '#/components/schemas/Urgencia'}

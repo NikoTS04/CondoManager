@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db_session
 from src.core.errors import APIError
 from src.core.security import get_current_user
+from src.modules.incidencias.categorias import CategoriaReporte
 from src.modules.incidencias.reparto import (
     ConfigurarReparto,
     PublicarReparto,
@@ -15,10 +16,12 @@ from src.modules.incidencias.reparto import (
     RepartosService,
 )
 from src.modules.incidencias.schemas import (
+    AlertasIncidenciasDTO,
     AsignacionDTO,
     AsignarIncidencia,
     BandejaAvisosDTO,
     BandejaIncidenciasDTO,
+    CategoriasIncidenciaDTO,
     CerrarAdministrativamente,
     ConfirmarIncidencia,
     CrearIncidencia,
@@ -145,6 +148,27 @@ async def listar_mis_reportes(
 ):
     response.headers["Cache-Control"] = "private, no-store"
     return await IncidenciasService(session).listar_propias(usuario, offset=offset, limit=limit)
+
+
+@router.get("/categorias", response_model=CategoriasIncidenciaDTO)
+async def listar_categorias(response: Response, usuario: UsuarioActual):
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Authorization"
+    return {"items": list(CategoriaReporte)}
+
+
+@router.get("/alertas", response_model=AlertasIncidenciasDTO)
+async def listar_alertas(
+    departamento_id: UUID,
+    response: Response,
+    usuario: UsuarioActual,
+    session: Session,
+    offset: Annotated[int, Query(ge=0, le=2_147_483_647)] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 50,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Authorization"
+    return await IncidenciasService(session).alertas(usuario, departamento_id, offset=offset, limit=limit)
 
 
 @router.get("/{incidencia_id}", response_model=IncidenciaDTO)

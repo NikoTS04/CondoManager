@@ -103,6 +103,7 @@ function DetalleIncidencia({ id }: { id: string }) {
               }
             />
             <CardBody className="space-y-5">
+              {incidencia.alcance === "CONDOMINIO" && <Alert tone="info" title="Reportado para todo el condominio">Este desperfecto tiene alcance general. Los residentes pueden ver el aviso para evitar reportes repetidos.</Alert>}
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-muted">Ubicación</dt>

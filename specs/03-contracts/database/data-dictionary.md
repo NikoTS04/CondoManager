@@ -329,6 +329,13 @@ No se eliminan reservas ni se alteran costos históricos al editar el catálogo.
 Auditoría de altas/cambios/estado atómica; no-op sin nueva entrada. El downgrade
 retira horas e índice, conservando tablas adoptadas o con datos/referencias.
 
+## Alcance de `incidencias` — portal residente
+
+La migración 20261206_0036 agrega `alcance TEXT NOT NULL DEFAULT 'EDIFICIO'`,
+check EDIFICIO/CONDOMINIO e índice contextual de reportes abiertos. Conserva
+ubicaciones históricas; nuevas ubicaciones se generan desde la unidad autorizada.
+Contrato: [portal residente](../../05-api/portal-residente-pagos-incidencias.md).
+
 ## 6. Tabla: `reservas`
 Almacena las solicitudes y reservas de áreas comunes (Brandon - PROC-04).
 

@@ -9,7 +9,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import UploadFile
-from sqlalchemy import Select, and_, case, func, select
+from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 
@@ -23,6 +23,7 @@ from src.core.config import settings
 from src.core.errors import APIError
 from src.core.roles import RolUsuario
 from src.core.security import validar_sesion
+from src.modules.condominios.models import Departamento
 from src.modules.incidencias.estados import ESTADOS_ASIGNABLES, transicion_permitida
 from src.modules.incidencias.models import (
     ActualizacionIncidencia,
@@ -31,6 +32,7 @@ from src.modules.incidencias.models import (
 )
 from src.modules.incidencias.schemas import (
     ActualizacionDTO,
+    AlertaIncidenciaDTO,
     AsignarIncidencia,
     AvisoAsignacionDTO,
     CerrarAdministrativamente,
@@ -58,6 +60,7 @@ from src.modules.usuarios.repository import SQLAlchemyUsuariosRepository
 from src.shared.decimal_types import redondear_moneda
 
 MAX_EVIDENCIA = 3 * 1024 * 1024
+ESTADOS_ABIERTOS = ("REGISTRADO", "ASIGNADO", "EN_PROCESO", "RESUELTO")
 
 
 def contexto_junta(usuario: dict) -> UUID:
@@ -70,6 +73,7 @@ def estado_revision(incidencia: Incidencia) -> dict:
     return {
         "incidencia_id": str(incidencia.id),
         "estado_ticket": incidencia.estado,
+        "alcance": incidencia.alcance,
         "categoria_confirmada": incidencia.categoria_confirmada,
         "prioridad": incidencia.prioridad,
         "motivo_rechazo": incidencia.motivo_rechazo,
@@ -129,6 +133,37 @@ class IncidenciasService:
     def __init__(self, session: AsyncSession):
         self.session = session
 
+    def _consulta_alertas(self, cid, edificio_id, *, solo_general=False, categoria=None):
+        alcance = Incidencia.alcance == "CONDOMINIO"
+        if not solo_general:
+            alcance = or_(alcance, and_(
+                Incidencia.alcance == "EDIFICIO", Departamento.edificio_id == edificio_id
+            ))
+        consulta = select(Incidencia).join(
+            Departamento, Incidencia.departamento_id == Departamento.id
+        ).where(
+            Incidencia.condominio_id == cid, Incidencia.estado.in_(ESTADOS_ABIERTOS), alcance
+        )
+        if categoria is not None:
+            consulta = consulta.where(or_(
+                Incidencia.categoria == categoria, Incidencia.categoria_confirmada == categoria
+            ))
+        return consulta.order_by(Incidencia.creado_en.desc(), Incidencia.id.desc())
+
+    async def alertas(self, usuario, did, *, offset=0, limit=50):
+        if usuario["rol"] != RolUsuario.RESIDENTE:
+            denegar("Solo el residente puede consultar avisos de su torre.")
+        cid = contexto_consulta(usuario)
+        autorizar_departamento(usuario, did, cid)
+        unidad = await SQLAlchemyUsuariosRepository(self.session).departamento(cid, did)
+        if unidad is None or not unidad[0].activo:
+            denegar("El departamento debe estar activo en tu condominio.")
+        filas = list(await self.session.scalars(
+            self._consulta_alertas(cid, unidad[1].id).offset(offset).limit(limit + 1)
+        ))
+        return {"items": [AlertaIncidenciaDTO.model_validate(i) for i in filas[:limit]],
+                "hay_mas": len(filas) > limit}
+
     async def registrar(
         self, usuario: dict, formulario: CrearIncidencia, clave: UUID
     ) -> tuple[Incidencia, str | None, bool]:
@@ -139,8 +174,8 @@ class IncidenciasService:
         did = formulario.departamento_id
         autorizar_departamento(usuario, did, cid, escritura=True)
 
-        datos = formulario.model_dump(mode="json", exclude={"evidencia"})
-        if any("\x00" in datos[campo] for campo in ("ubicacion", "categoria", "descripcion")):
+        datos = formulario.model_dump(mode="json", exclude={"evidencia", "confirmar_duplicado"})
+        if any("\x00" in datos[campo] for campo in ("categoria", "descripcion")):
             raise APIError(422, "DATOS_INVALIDOS", "Revise el texto ingresado.")
         evidencia, mime, advertencia = await preparar_evidencia(formulario.evidencia)
         huella = sha256(
@@ -178,13 +213,27 @@ class IncidenciasService:
                 )
             return anterior, advertencia, False
 
+        duplicados = list(await self.session.scalars(self._consulta_alertas(
+            cid, unidad[1].id, solo_general=formulario.alcance == "CONDOMINIO",
+            categoria=formulario.categoria,
+        ).limit(10)))
+        if duplicados and not formulario.confirmar_duplicado:
+            raise APIError(409, "INCIDENCIA_DUPLICADA",
+                           "Ya existe un reporte abierto similar. Revísalo y confirma si deseas continuar.",
+                           {"items": [AlertaIncidenciaDTO.model_validate(i).model_dump(mode="json")
+                                      for i in duplicados]})
+        departamento, edificio = unidad
+        ubicacion = "Todo el condominio" if formulario.alcance == "CONDOMINIO" else (
+            f"{edificio.nombre_bloque} · Piso {departamento.piso} · Dpto {departamento.numero}"
+        )
         incidencia = Incidencia(
             condominio_id=cid,
             reportante_id=uid,
             departamento_id=did,
             clave_idempotencia=clave,
             hash_solicitud=huella,
-            ubicacion=formulario.ubicacion,
+            ubicacion=ubicacion,
+            alcance=formulario.alcance,
             categoria=formulario.categoria,
             descripcion=formulario.descripcion,
             urgencia=formulario.urgencia,
@@ -204,6 +253,9 @@ class IncidenciasService:
             {
                 "incidencia_id": str(incidencia.id),
                 "estado_ticket": incidencia.estado,
+                "alcance": incidencia.alcance,
+                "ubicacion": incidencia.ubicacion,
+                "duplicado_confirmado": bool(duplicados) and formulario.confirmar_duplicado,
                 "tiene_evidencia": incidencia.tiene_evidencia,
                 "avisos_encolados": avisos,
             },

@@ -15,7 +15,7 @@ import { addMoney, compareMoney, isPositiveMoney, isValidMoney, normalizeMoney, 
 import { FondosMorasPanel } from "./FondosMorasPanel";
 import { ProrrateoEditor } from "./ProrrateoEditor";
 import { ProrrateoPreview } from "./ProrrateoPreview";
-import type { ItemPresupuesto } from "@/lib/api";
+import type { DepartamentoRegistrado, Edificio, ItemPresupuesto } from "@/lib/api";
 import type {
   DatosPresupuestoPayload,
   Moneda,
@@ -25,6 +25,8 @@ import {
   actualizarPresupuesto,
   aprobarPresupuesto,
   crearPresupuesto,
+  listarDepartamentos,
+  listarEdificios,
   obtenerPresupuestoPorPeriodo,
 } from "@/lib/api";
 
@@ -36,6 +38,8 @@ export interface PresupuestoAprobado {
   montoTotal: string;
   fechaVencimiento: string;
   estado: "APROBADO";
+  version: number;
+  tieneDetalle: boolean;
 }
 
 type EstadoVista = "SIN_REGISTRAR" | "BORRADOR" | "APROBADO";
@@ -45,6 +49,7 @@ interface PresupuestoMensualProps {
   nombreCondominio: string | null;
   puedeEditar: boolean;
   onCambioAprobado: (presupuesto: PresupuestoAprobado | null) => void;
+  onCambioPeriodo?: (periodo: string) => void;
 }
 
 function periodoActual(): string {
@@ -61,6 +66,8 @@ function comoPresupuestoAprobado(presupuesto: PresupuestoPersistido): Presupuest
     montoTotal: presupuesto.monto_total,
     fechaVencimiento: presupuesto.fecha_vencimiento,
     estado: "APROBADO",
+    version: presupuesto.version,
+    tieneDetalle: presupuesto.items != null,
   };
 }
 
@@ -69,6 +76,7 @@ export function PresupuestoMensual({
   nombreCondominio,
   puedeEditar,
   onCambioAprobado,
+  onCambioPeriodo,
 }: PresupuestoMensualProps) {
   const periodoInicial = periodoActual();
   const [presupuestoId, setPresupuestoId] = useState<string | null>(null);
@@ -90,6 +98,32 @@ export function PresupuestoMensual({
   const [error, setError] = useState<string | null>(null);
   const [confirmarAprobacion, setConfirmarAprobacion] = useState(false);
   const [operandoFondos, setOperandoFondos] = useState(false);
+  useEffect(() => { onCambioPeriodo?.(periodo); }, [periodo, onCambioPeriodo]);
+  const [edificios, setEdificios] = useState<Edificio[]>([]);
+  const [departamentos, setDepartamentos] = useState<DepartamentoRegistrado[]>([]);
+  const [edificioId, setEdificioId] = useState("");
+  const [contextoTorres, setContextoTorres] = useState<string | null>(null);
+  const [errorTorres, setErrorTorres] = useState<string | null>(null);
+
+  useEffect(() => {
+    let vigente = true;
+    setEdificioId(""); setEdificios([]); setDepartamentos([]);
+    setContextoTorres(null); setErrorTorres(null);
+    if (condominioId) {
+      Promise.all([listarEdificios(condominioId), listarDepartamentos(condominioId)])
+        .then(([torres, unidades]) => {
+          if (!vigente) return;
+          setEdificios(torres); setDepartamentos(unidades); setContextoTorres(condominioId);
+        }).catch((cause) => {
+          if (vigente) setErrorTorres(cause instanceof Error ? cause.message : "No se pudo consultar el padrón de torres.");
+        });
+    }
+    return () => { vigente = false; };
+  }, [condominioId]);
+
+  const torreSeleccionada = contextoTorres === condominioId ? edificioId : "";
+  const nombreTorre = edificios.find((e) => e.id === torreSeleccionada)?.nombre_bloque;
+  const sinDepartamentos = !!torreSeleccionada && !departamentos.some((d) => d.edificio_id === torreSeleccionada && d.activo);
 
   const bloqueado = estado === "APROBADO" || !puedeEditar || operandoFondos;
 
@@ -306,6 +340,13 @@ export function PresupuestoMensual({
               <Field label="Periodo" required>
                 <Input type="month" value={periodo} onChange={(event) => setPeriodo(event.target.value)} disabled={consultando || operandoFondos} />
               </Field>
+              <Field label="Torre del presupuesto">
+                <Select value={torreSeleccionada} disabled={!contextoTorres || consultando || operandoFondos || guardando || aprobando}
+                  onChange={(event) => setEdificioId(event.target.value)}>
+                  <option value="">Todas las torres · presupuesto completo</option>
+                  {contextoTorres === condominioId && edificios.map((e) => <option key={e.id} value={e.id}>{e.nombre_bloque}</option>)}
+                </Select>
+              </Field>
               <Field label="Moneda" required>
                 <Select
                   value={moneda}
@@ -319,7 +360,7 @@ export function PresupuestoMensual({
                   <option value="USD">USD — Dólar estadounidense</option>
                 </Select>
               </Field>
-              <Field label="Monto total" required>
+              <Field label="Monto total del condominio" required>
                 <MoneyInput
                   value={montoTotal}
                   onValueChange={(value) => {
@@ -343,8 +384,18 @@ export function PresupuestoMensual({
               </Field>
             </div>
 
+            {errorTorres && <Alert tone="danger" title="No se pudo consultar el padrón">{errorTorres}</Alert>}
+            {sinDepartamentos && <Alert tone="warning" title={`${nombreTorre}: sin departamentos activos`}>
+              Registra o activa sus departamentos en Estructura antes de asignarle gastos. El reparto necesita participantes con peso positivo.
+            </Alert>}
+            <p className="text-sm text-muted">{nombreTorre ? `Vista de ${nombreTorre}. ` : "Vista completa del condominio. "}
+              Guardar conserva los gastos de todas las torres. La aprobación es única para todo el periodo.
+            </p>
+
             {items === null && puedeEditar && !bloqueado && <Button type="button" variant="secondary" onClick={() => { setItems([]); setMontoTotal("0.00"); setCambiosPendientes(true); }}>Desglosar presupuesto por conceptos</Button>}
-            {items !== null && condominioId && <ProrrateoEditor key={condominioId} cid={condominioId} items={items} moneda={moneda} disabled={bloqueado || consultando || guardando || aprobando} onChange={(nuevos) => {
+            {items === null && torreSeleccionada && <p className="text-sm text-muted">Este presupuesto aún no tiene detalle por torre. Desglósalo por conceptos para asignar sus gastos.</p>}
+            {items !== null && condominioId && <ProrrateoEditor key={condominioId} cid={condominioId} items={items} moneda={moneda} edificioId={torreSeleccionada} sinDepartamentos={sinDepartamentos}
+              disabled={bloqueado || consultando || guardando || aprobando || contextoTorres !== condominioId} onChange={(nuevos) => {
               setItems(nuevos); setCambiosPendientes(true); setVerReporte(false);
               try { setMontoTotal(addMoney(...nuevos.map((i) => {
                 const neto = subtractMoney(i.monto_periodo, i.monto_cubierto_moras ?? "0.00");
@@ -352,12 +403,12 @@ export function PresupuestoMensual({
               }))); }
               catch { setMontoTotal(""); }
             }} />}
-            {items !== null && presupuestoId && <FondosMorasPanel key={presupuestoId} presupuestoId={presupuestoId}
+            {items !== null && presupuestoId && <FondosMorasPanel key={`${presupuestoId}:${torreSeleccionada}`} presupuestoId={presupuestoId} edificioId={torreSeleccionada}
               version={version} periodo={periodo} moneda={moneda} items={items}
               soloLectura={estado === "APROBADO" || !puedeEditar} disabled={cambiosPendientes || consultando || guardando || aprobando}
               onActualizado={recargarTrasCobertura} onBusy={setOperandoFondos} />}
             {items !== null && presupuestoId && <Button type="button" variant="secondary" disabled={cambiosPendientes || consultando || guardando} onClick={() => setVerReporte(!verReporte)}>Ver prorrateo guardado</Button>}
-            {verReporte && presupuestoId && <ProrrateoPreview key={`${presupuestoId}:${version}`} presupuestoId={presupuestoId} moneda={moneda} />}
+            {verReporte && presupuestoId && <ProrrateoPreview key={`${presupuestoId}:${version}:${torreSeleccionada}`} presupuestoId={presupuestoId} moneda={moneda} edificioId={torreSeleccionada} />}
 
             {puedeEditar && (
               <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
@@ -370,14 +421,14 @@ export function PresupuestoMensual({
                   loadingText="Guardando..."
                   icon={<Save className="h-4 w-4" aria-hidden="true" />}
                 >
-                  Guardar borrador
+                  Guardar borrador completo
                 </Button>
                 <Button
                   type="submit"
                   disabled={!presupuestoId || cambiosPendientes || guardando || operandoFondos || estado === "APROBADO"}
                   icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
                 >
-                  Aprobar presupuesto
+                  Aprobar presupuesto del condominio
                 </Button>
               </div>
             )}
@@ -414,7 +465,7 @@ export function PresupuestoMensual({
 
       <ConfirmDialog
         open={confirmarAprobacion}
-        title="Aprobar presupuesto"
+        title="Aprobar presupuesto completo del condominio"
         confirmLabel="Aprobar presupuesto"
         loading={aprobando}
         onCancel={() => setConfirmarAprobacion(false)}

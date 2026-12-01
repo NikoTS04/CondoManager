@@ -70,6 +70,7 @@ REVISIONES_API = (
     "20261203_0033_reintentos_excepciones",
     "20261204_0034_repartos_incidencias",
     "20261205_0035_reparacion_esquema",
+    "20261206_0036_alcance_incidencias",
 )
 
 _ROOT = Path(__file__).resolve().parents[2]

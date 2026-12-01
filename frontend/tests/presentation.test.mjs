@@ -24,11 +24,32 @@ function loadComponent(path) {
 }
 
 const { ResumenCuenta } = loadComponent("features/residente/ResumenCuenta");
+const { SeleccionPago } = loadComponent("features/residente/SeleccionPago");
+const { ListaAvisos } = loadComponent("features/residente/AvisosIncidencias");
 const { ResumenSection } = loadComponent("features/junta/ResumenSection");
 const { MorasSection } = loadComponent("features/junta/MorasSection");
+const { CuotasSection } = loadComponent("features/junta/CuotasSection");
+const { AsistenteEmision } = loadComponent("features/junta/AsistenteEmision");
+const { calcularCuotaNormalizada } = loadComponent("features/junta/calculos");
 const { ResultadoPago } = loadComponent("components/domain/ResultadoPago");
 const { ConciliacionSection } = loadComponent("features/junta/ConciliacionSection");
 const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
+
+test("selección de pago muestra obligaciones completas y los avisos generales identifican alcance", () => {
+  const html = render(SeleccionPago, {
+    items: [{ id: "cuota", concepto: "Cuota diciembre", detalle: "Pendiente", importe: "139.65" }],
+    seleccion: ["cuota"], onChange() {}, moneda: "PEN", completo: true, onModoChange() {},
+  });
+  assert.match(html, /Pago completo/);
+  assert.match(html, /Pago en partes/);
+  assert.match(html, /139\.65/);
+  assert.match(html, /type="checkbox"[^>]*checked/);
+  assert.doesNotMatch(html, /type="text"|inputmode="decimal"/);
+  const avisos = render(ListaAvisos, { items: [{ id: "i", categoria: "Ascensores", categoria_confirmada: null,
+    ubicacion: "Todo el condominio", alcance: "CONDOMINIO", estado: "EN_PROCESO", creado_en: "2026-12-01T12:00:00Z" }] });
+  assert.match(avisos, /Reportado para todo el condominio/);
+  assert.match(avisos, /Ascensores/);
+});
 const { ComunicadoEditor, ResolucionIncierta, CorreoOperacion } = loadComponent("features/junta/CorreoOperacion");
 
 test("correo exige previsualizar y resolver incertidumbre sin reenvío ciego", () => {
@@ -50,6 +71,46 @@ test("la supervisión en carga no inventa un estado saludable ni habilita reacti
   assert.doesNotMatch(html, /Proveedor habilitado|Reactivar con auditoría|Guardar política/);
 });
 const depto = { id: "unidad-a", numero: "402", piso: 4, coeficiente: "0.6800", saldo_a_favor: "25.50", deuda_vencida: "123.45", estado_financiero: "EN_MORA", activo: true };
+
+const consultaCuotas = { estado: "LISTO", datos: { emitido: true, moneda: "PEN", total_cuotas: 1,
+  fecha_emision: null, cuotas: [{ departamento_id: "unidad-inactiva", departamento_numero: "999",
+    edificio_nombre: "Torre piloto", coeficiente: "0.6800", monto_total_exigible: "139.65",
+    monto_pagado: "20.00", monto_pendiente: "119.65", estado: "PAGO_PARCIAL" }] },
+  proyeccion: null, error: null, errorProyeccion: null };
+const presupuestoCuotas = { id: "presupuesto", condominioId: "cid", periodo: "2026-12", version: 4,
+  moneda: "PEN", montoTotal: "20360.00", estado: "APROBADO", tieneDetalle: true };
+const propsCuotas = { departamentos: [depto], periodo: "2026-12", presupuesto: presupuestoCuotas,
+  consulta: consultaCuotas, emitido: true, isAuditor: false, busy: false, onEmit() {}, onActualizar() {} };
+
+test("las cuotas emitidas usan importes persistidos incluso para unidades ahora inactivas y no ofrecen emitir", () => {
+  const html = render(CuotasSection, propsCuotas);
+  for (const texto of [/139\.65/, /20\.00/, /119\.65/, /999/, /Cuotas emitidas/, /PAGO_PARCIAL/]) assert.match(html, texto);
+  assert.doesNotMatch(html, /138\.45|Emitir cuotas|Cuota estimada/);
+  const asistente = render(AsistenteEmision, { paso: 3, presupuestoAprobado: true, distribucionAprobada: false, cuotasEmitidas: true });
+  assert.match(asistente, /Cuotas emitidas/);
+  assert.equal((asistente.match(/completado/g) ?? []).length, 3);
+  assert.doesNotMatch(asistente, /actual|pendiente|aria-current/);
+});
+
+test("carga y error no muestran importes inventados ni habilitan la emisión", () => {
+  for (const estado of ["CARGANDO", "ERROR"]) {
+    const html = render(CuotasSection, { ...propsCuotas, emitido: false,
+      consulta: { ...consultaCuotas, estado, datos: null, error: "Sin conexión" } });
+    assert.doesNotMatch(html, /139\.65|138\.45|Sin cuotas en esta consulta/);
+    assert.match(html, /disabled=""[^>]*>.*?Emitir cuotas/s);
+  }
+});
+
+test("antes de emitir se usa el snapshot y solo legacy normaliza los coeficientes activos", () => {
+  const consulta = { ...consultaCuotas, datos: { ...consultaCuotas.datos, emitido: false, cuotas: [] }, proyeccion: { "unidad-a": "139.65" } };
+  const html = render(CuotasSection, { ...propsCuotas, emitido: false, consulta });
+  assert.match(html, /139\.65|Prorrateo aprobado/);
+  assert.doesNotMatch(html, /138\.45/);
+  assert.equal(calcularCuotaNormalizada("100.00", "25.0000", ["25.0000", "50.0000"]), "33.33");
+  assert.equal(calcularCuotaNormalizada("100.00", "25.0000", ["0.0000"]), null);
+  const auditor = render(CuotasSection, { ...propsCuotas, emitido: false, consulta, isAuditor: true });
+  assert.doesNotMatch(auditor, /Emitir cuotas/);
+});
 
 test("la bandeja conserva filtros etiquetados durante carga sin mostrar éxitos ni vacíos", () => {
   const html = render(ConciliacionSection, {
