@@ -6,6 +6,7 @@ Alineados formalmente con OpenAPI 3.1: specs/03-contracts/openapi/condomanager.o
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -38,6 +39,33 @@ class CuotaDetalleDTO(BaseModel):
     monto_descuento_saldo_favor: Decimal
     monto_total_exigible: Decimal
     estado: str
+
+
+ImporteCuota = Annotated[str, Field(pattern=r"^\d+\.\d{2}$")]
+
+
+class CuotaPeriodoItem(BaseModel):
+    cuota_id: uuid.UUID
+    departamento_id: uuid.UUID
+    departamento_numero: str
+    edificio_id: uuid.UUID
+    edificio_nombre: str
+    coeficiente: str = Field(pattern=r"^\d+\.\d{4}$")
+    monto_total_exigible: ImporteCuota
+    monto_pagado: ImporteCuota
+    monto_pendiente: ImporteCuota
+    estado: Literal["EMITIDA", "PENDIENTE", "PAGO_PARCIAL", "PAGADA", "VENCIDA", "EN_MORA"]
+
+
+class CuotasPeriodoResponse(BaseModel):
+    condominio_id: uuid.UUID
+    periodo: str
+    moneda: Literal["PEN", "USD"]
+    emitido: bool
+    lote_id: uuid.UUID | None
+    fecha_emision: datetime | None
+    total_cuotas: int = Field(ge=0)
+    cuotas: list[CuotaPeriodoItem]
 
 
 class EmitirLoteCuotasResponse(BaseModel):

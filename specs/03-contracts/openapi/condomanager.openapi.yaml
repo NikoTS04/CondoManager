@@ -1170,6 +1170,44 @@ paths:
         '422':
           $ref: '#/components/responses/ErrorPresupuesto422'
 
+  /cuotas/por-periodo:
+    get:
+      summary: Consultar cuotas persistidas y estado de emisión del periodo
+      description: Lectura administrativa contextual; incluye cuotas de unidades desactivadas y no recalcula importes. No modifica datos.
+      tags: [Cuotas de Mantenimiento]
+      operationId: consultarCuotasPeriodo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: condominio_id
+          in: query
+          description: Obligatorio para SuperAdmin; los demás roles pueden usar su contexto.
+          schema: { type: string, format: uuid }
+        - name: periodo
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+        - name: departamento_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Estado del lote y cuotas reales; la ausencia confirmada devuelve lista vacía.
+          headers:
+            Cache-Control:
+              schema: { type: string }
+              description: private, no-store
+            Vary:
+              schema: { type: string }
+              description: Authorization
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CuotasPeriodoResponse' }
+        '401': { $ref: '#/components/responses/Error401' }
+        '403': { $ref: '#/components/responses/Error403' }
+        '404': { $ref: '#/components/responses/Error404' }
+        '422': { $ref: '#/components/responses/Error422' }
+
   /cuotas/emitir-lote:
     post:
       summary: Emisión masiva mensual de cuotas ordinarias
@@ -1727,6 +1765,38 @@ components:
         actualizado_en: { type: string, format: date-time }
         version: {type: integer, minimum: 1}
         items: {$ref: './prorrateo.schemas.yaml#/schemas/Items'}
+
+    CuotasPeriodoResponse:
+      type: object
+      additionalProperties: false
+      required: [condominio_id, periodo, moneda, emitido, lote_id, fecha_emision, total_cuotas, cuotas]
+      properties:
+        condominio_id: { type: string, format: uuid }
+        periodo: { type: string }
+        moneda: { type: string, enum: [PEN, USD] }
+        emitido: { type: boolean }
+        lote_id: { type: [string, 'null'], format: uuid }
+        fecha_emision: { type: [string, 'null'], format: date-time }
+        total_cuotas: { type: integer, minimum: 0 }
+        cuotas:
+          type: array
+          items: { $ref: '#/components/schemas/CuotaPeriodoItem' }
+
+    CuotaPeriodoItem:
+      type: object
+      additionalProperties: false
+      required: [cuota_id, departamento_id, departamento_numero, edificio_id, edificio_nombre, coeficiente, monto_total_exigible, monto_pagado, monto_pendiente, estado]
+      properties:
+        cuota_id: { type: string, format: uuid }
+        departamento_id: { type: string, format: uuid }
+        departamento_numero: { type: string }
+        edificio_id: { type: string, format: uuid }
+        edificio_nombre: { type: string }
+        coeficiente: { type: string, pattern: '^\d+\.\d{4}$' }
+        monto_total_exigible: { type: string, pattern: '^\d+\.\d{2}$' }
+        monto_pagado: { type: string, pattern: '^\d+\.\d{2}$' }
+        monto_pendiente: { type: string, pattern: '^\d+\.\d{2}$' }
+        estado: { type: string, enum: [EMITIDA, PENDIENTE, PAGO_PARCIAL, PAGADA, VENCIDA, EN_MORA] }
 
     EmitirLoteCuotasRequest:
       type: object

@@ -23,3 +23,8 @@ Característica: Emisión persistente del lote mensual CON-11
     Dado un presupuesto en borrador para el periodo solicitado
     Cuando se intenta emitir el lote
     Entonces se rechaza con "PRESUPUESTO_NO_APROBADO" sin escrituras
+
+  Escenario: Consultar cuotas reales de un periodo ya emitido
+    Dado un lote persistido para el periodo "2026-10"
+    Cuando se consultan las cuotas administrativas del periodo
+    Entonces se informa el lote existente con sus importes y saldos persistidos

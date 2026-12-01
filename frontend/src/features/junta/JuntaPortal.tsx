@@ -15,6 +15,7 @@ import { ConciliacionSection } from "@/features/junta/ConciliacionSection";
 import { CuotasSection } from "@/features/junta/CuotasSection";
 import { AsistenteEmision } from "@/features/junta/AsistenteEmision";
 import { distribucionValida } from "@/features/junta/calculos";
+import { useCuotasPeriodo } from "@/features/junta/useCuotasPeriodo";
 import { EstructuraCondominio } from "@/features/junta/EstructuraCondominio";
 import { ExcepcionesSection } from "@/features/junta/ExcepcionesSection";
 import { IncidenciasSection } from "@/features/junta/IncidenciasSection";
@@ -64,8 +65,12 @@ export default function JuntaPortal() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [presupuesto, setPresupuesto] = useState<PresupuestoAprobado | null>(null);
+  const [periodoCuotas, setPeriodoCuotas] = useState(new Date().toISOString().slice(0, 7));
+  const { consulta: consultaCuotas, recargar: recargarCuotas, emitido: cuotasEmitidas, marcarEmitido } = useCuotasPeriodo(presupuesto, condominioActivoId, periodoCuotas);
+  const presupuestoVigente = useRef(presupuesto);
+  presupuestoVigente.current = presupuesto;
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [feedbackTone, setFeedbackTone] = useState<"success" | "danger" | "warning">("success");
+  const [feedbackTone, setFeedbackTone] = useState<"success" | "danger" | "warning" | "info">("success");
   const [feedbackCode, setFeedbackCode] = useState<string | undefined>();
   const [recibo, setRecibo] = useState<{ id: string; data?: ResultadoRevisionPago } | null>(null);
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null);
@@ -87,6 +92,7 @@ export default function JuntaPortal() {
 
   function navegar(destino: JuntaSection) {
     setSection(destino);
+    if (destino === "cuotas") void recargarCuotas();
     const usaAncla = destino === "incidencias" || destino === "excepciones";
     if (usaAncla || ["#incidencias", "#excepciones"].includes(window.location.hash)) {
       const url = new URL(window.location.href);
@@ -136,6 +142,7 @@ export default function JuntaPortal() {
     setNotificaciones([]);
     setCondominioActivoId(condominioId);
     setPresupuesto(null);
+    setPeriodoCuotas(new Date().toISOString().slice(0, 7));
     setConfirmacion(null);
     setMotivo("");
     setNotas("");
@@ -188,13 +195,20 @@ export default function JuntaPortal() {
     () => comprobantes.filter((comprobante) => comprobante.estado === "EN_REVISION"),
     [comprobantes],
   );
-  const presupuestoActual = presupuesto;
+  const presupuestoActual = presupuesto?.condominioId === condominioActivoId && presupuesto.periodo === periodoCuotas ? presupuesto : null;
   const alicuotasValidas = distribucionValida(
     departamentos.map((departamento) => departamento.coeficiente),
   );
+  const distribucionLista = alicuotasValidas || (!!presupuesto?.tieneDetalle && consultaCuotas.proyeccion !== null);
   const navActual = JUNTA_NAV_ITEMS.find((item) => item.id === section);
 
   const revisionPresupuesto = revisionContexto.current;
+  const manejarPeriodo = useCallback((nuevoPeriodo: string) => {
+    if (revisionContexto.current !== revisionPresupuesto || contextoActual.current !== condominioActivoId) return;
+    setPeriodoCuotas(nuevoPeriodo);
+    setPresupuesto((actual) => actual?.periodo === nuevoPeriodo ? actual : null);
+    setConfirmacion((actual) => actual?.kind === "emitir" ? null : actual);
+  }, [condominioActivoId, revisionPresupuesto]);
   const manejarPresupuestoAprobado = useCallback((nuevoPresupuesto: PresupuestoAprobado | null) => {
     if (revisionContexto.current !== revisionPresupuesto || contextoActual.current !== condominioActivoId) return;
     if (nuevoPresupuesto && nuevoPresupuesto.condominioId !== condominioActivoId) return;
@@ -204,6 +218,7 @@ export default function JuntaPortal() {
 
   function solicitarEmision(event: FormEvent) {
     event.preventDefault();
+    if (cuotasEmitidas || consultaCuotas.estado !== "LISTO" || !consultaCuotas.datos || busy) return;
     if (!presupuestoActual || presupuestoActual.condominioId !== condominioActivoId) {
       setFeedbackTone("danger");
       setFeedback("Aprueba el presupuesto antes de emitir las cuotas.");
@@ -224,7 +239,9 @@ export default function JuntaPortal() {
   async function confirmarAccion() {
     if (!confirmacion || accionEnCurso.current || !condominioActivoId || contextoActual.current !== condominioActivoId) return;
     const revisionAccion = revisionContexto.current;
-    const sigueEnContexto = () => revisionContexto.current === revisionAccion;
+    const sigueEnContexto = () => revisionContexto.current === revisionAccion && (
+      confirmacion.kind !== "emitir" || (presupuestoVigente.current?.id === presupuestoActual?.id && presupuestoVigente.current?.periodo === presupuestoActual?.periodo)
+    );
     if (
       confirmacion.kind === "comprobante" &&
       confirmacion.decision !== "APROBADO" &&
@@ -242,15 +259,41 @@ export default function JuntaPortal() {
     setFeedbackTone("success");
     try {
       if (confirmacion.kind === "emitir" && presupuestoActual) {
+        const actual = await recargarCuotas();
+        if (!sigueEnContexto()) return;
+        if (!actual || actual.condominio_id !== presupuestoActual.condominioId || actual.periodo !== presupuestoActual.periodo) {
+          setFeedbackTone("warning");
+          setFeedback("No se pudo verificar el estado del periodo. Actualiza la consulta antes de emitir.");
+          return;
+        }
+        if (actual.emitido || cuotasEmitidas) {
+          setFeedbackTone("info");
+          setFeedback(`Las cuotas de ${presupuestoActual.periodo} ya fueron emitidas.`);
+          return;
+        }
         const resultado = await emitirLoteCuotas(
           presupuestoActual.periodo,
           presupuestoActual.condominioId,
         );
         if (!sigueEnContexto()) return;
-        setFeedbackTone(resultado.ok ? "success" : "danger");
-        setFeedback(resultado.ok
-          ? `Emisión de ${presupuestoActual.periodo} completada para ${resultado.total} departamentos.`
-          : `No se pudo emitir: ${resultado.error}`);
+        if (resultado.ok || resultado.errorCode === "LOTE_YA_EMITIDO") {
+          marcarEmitido();
+          setFeedbackTone(resultado.ok ? "success" : "info");
+          setFeedback(resultado.ok
+            ? `Emisión de ${presupuestoActual.periodo} completada para ${resultado.total} departamentos.`
+            : `Las cuotas de ${presupuestoActual.periodo} ya fueron emitidas. Se actualizó la consulta.`);
+          await recargarCuotas();
+        } else if (resultado.incierto) {
+          const estadoActual = await recargarCuotas();
+          if (!sigueEnContexto()) return;
+          setFeedbackTone("warning");
+          setFeedback(estadoActual?.emitido
+            ? `El periodo ${presupuestoActual.periodo} figura emitido. Consulta las cuotas registradas.`
+            : "No se pudo confirmar la respuesta de emisión. Consulta el estado antes de volver a decidir.");
+        } else {
+          setFeedbackTone("danger");
+          setFeedback(`No se pudo emitir: ${resultado.error}`);
+        }
       } else if (confirmacion.kind === "comprobante") {
         const resultado = await conciliarComprobante(
           confirmacion.id,
@@ -263,6 +306,7 @@ export default function JuntaPortal() {
           setRecibo({ id: confirmacion.id, data: resultado.data });
           setFeedback("La conciliación del comprobante se actualizó correctamente.");
           await loadData();
+          await recargarCuotas();
         } else {
           setFeedbackTone(resultado.incierto ? "warning" : "danger");
           setFeedbackCode(resultado.errorCode);
@@ -327,7 +371,7 @@ export default function JuntaPortal() {
             title={seccionTitulo}
             description={section === "excepciones" && isSuperAdmin ? "Tareas automáticas globales." : condominioActivoId ? nombreCondominio ?? "Condominio seleccionado" : "Selecciona un condominio en Configuración para consultar sus datos."}
             actions={!cargaIndependiente && (
-              <Button variant="secondary" loading={loading} onClick={() => void loadData()} icon={<RefreshCw className="h-4 w-4" aria-hidden />}>Actualizar</Button>
+              <Button variant="secondary" loading={loading} onClick={() => { void loadData(); void recargarCuotas(); }} icon={<RefreshCw className="h-4 w-4" aria-hidden />}>Actualizar</Button>
             )}
           />
           {loadError && !cargaIndependiente && (
@@ -397,7 +441,8 @@ export default function JuntaPortal() {
               <AsistenteEmision
                 paso={presupuesto ? 2 : 1}
                 presupuestoAprobado={presupuesto !== null}
-                distribucionAprobada={alicuotasValidas}
+                distribucionAprobada={distribucionLista}
+                cuotasEmitidas={cuotasEmitidas}
               />
               <PresupuestoMensual
                 key={condominioActivoId ?? "sin-condominio"}
@@ -405,20 +450,25 @@ export default function JuntaPortal() {
                 nombreCondominio={nombreCondominio}
                 puedeEditar={user?.rol === "ADMIN_JUNTA" || user?.rol === "SUPERADMIN"}
                 onCambioAprobado={manejarPresupuestoAprobado}
+                onCambioPeriodo={manejarPeriodo}
               />
             </>
           )}
           {section === "cuotas" && (
             <>
               <AsistenteEmision
-                paso={!presupuesto ? 1 : alicuotasValidas ? 3 : 2}
+                paso={!presupuesto ? 1 : distribucionLista ? 3 : 2}
                 presupuestoAprobado={presupuesto !== null}
-                distribucionAprobada={alicuotasValidas}
+                distribucionAprobada={distribucionLista}
+                cuotasEmitidas={cuotasEmitidas}
               />
               <CuotasSection
                 departamentos={departamentos}
-                periodo={presupuesto?.periodo ?? "—"}
-                presupuesto={presupuesto}
+                periodo={periodoCuotas}
+                presupuesto={presupuestoActual}
+                consulta={consultaCuotas}
+                emitido={cuotasEmitidas}
+                onActualizar={() => void recargarCuotas()}
                 isAuditor={isAuditor}
                 busy={busy}
                 onEmit={solicitarEmision}

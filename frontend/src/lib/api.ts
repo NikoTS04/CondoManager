@@ -285,6 +285,7 @@ export function crearConceptoPresupuestal(cid: string, datos: { codigo: string; 
 }
 export interface ReporteProrrateo {
   version: number; estado: string; monto_total: string;
+  cuotas?: Record<string, string>;
   edificios: { id: string; nombre: string; pisos: number }[];
   items: { id: string; codigo: string; descripcion: string; seccion: string; monto_periodo: string;
     tipo_movimiento: string; metodo_asignacion: string;
@@ -326,12 +327,14 @@ export async function liberarMoras(id: string, aplicacionId: string, version: nu
   });
   if (!response.ok) throw new Error(obtenerMensajeError(await response.json(), "No se pudo liberar la reserva."));
 }
-export function consultarProrrateo(id: string): Promise<ReporteProrrateo> {
-  return recursoRequest(`/presupuestos/${encodeURIComponent(id)}/prorrateo`);
+export function consultarProrrateo(id: string, edificioId?: string): Promise<ReporteProrrateo> {
+  const query = edificioId ? `?${new URLSearchParams({ edificio_id: edificioId })}` : "";
+  return recursoRequest(`/presupuestos/${encodeURIComponent(id)}/prorrateo${query}`);
 }
 
 export async function exportarProrrateo(id: string, version: number, formato: "pdf" | "docx", edificioId: string): Promise<void> {
   const query = new URLSearchParams({ version: String(version), formato, edificio_id: edificioId });
+  if (!edificioId) query.delete("edificio_id");
   const response = await fetchProtegido(`/presupuestos/${encodeURIComponent(id)}/prorrateo/exportar?${query}`, { headers: getAuthHeaders() });
   if (!response.ok) throw new Error(obtenerMensajeError(await response.json(), "No se pudo generar el reporte."));
   const url = URL.createObjectURL(await response.blob());
@@ -1626,7 +1629,23 @@ export async function conciliarComprobante(
   }
 }
 
-export async function emitirLoteCuotas(periodo: string, condominioId: string): Promise<{ ok: boolean; error?: string; total?: number }> {
+export interface CuotaPeriodo {
+  cuota_id: string; departamento_id: string; departamento_numero: string;
+  edificio_id: string; edificio_nombre: string; coeficiente: string;
+  monto_total_exigible: string; monto_pagado: string; monto_pendiente: string; estado: string;
+}
+
+export interface CuotasPeriodo {
+  condominio_id: string; periodo: string; moneda: Moneda; emitido: boolean;
+  lote_id: string | null; fecha_emision: string | null; total_cuotas: number; cuotas: CuotaPeriodo[];
+}
+
+export function consultarCuotasPeriodo(condominioId: string, periodo: string, signal?: AbortSignal): Promise<CuotasPeriodo> {
+  const query = new URLSearchParams({ condominio_id: condominioId, periodo });
+  return recursoRequest(`/cuotas/por-periodo?${query}`, { signal, cache: "no-store" });
+}
+
+export async function emitirLoteCuotas(periodo: string, condominioId: string): Promise<{ ok: boolean; error?: string; total?: number; errorCode?: string; status?: number; incierto?: boolean }> {
   try {
     const res = await fetchProtegido(`/cuotas/emitir-lote`, {
       method: "POST",
@@ -1641,9 +1660,10 @@ export async function emitirLoteCuotas(periodo: string, condominioId: string): P
       return { ok: true, total: data.total_cuotas_emitidas };
     }
     const err = await res.json();
-    return { ok: false, error: obtenerMensajeError(err, "No se pudo emitir el lote.") };
+    return { ok: false, error: obtenerMensajeError(err, "No se pudo emitir el lote."),
+      errorCode: obtenerCodigoError(err), status: res.status, incierto: res.status >= 500 || res.status === 408 };
   } catch {
-    return { ok: false, error: "No se pudo conectar con la API para emitir el lote." };
+    return { ok: false, error: "No se pudo conectar con la API para emitir el lote.", incierto: true };
   }
 }
 

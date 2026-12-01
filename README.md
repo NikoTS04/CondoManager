@@ -66,6 +66,14 @@ En ejecuciones posteriores, reutilizarla con `docker start condomanager-postgres
 
 El Compose configura Redis internamente y publica su puerto local en 6380. Las variables `NEXT_PUBLIC_*` se fijan al compilar el frontend. Las credenciales del ejemplo son de desarrollo; `.env` y los vouchers no se versionan.
 
+En Linux, el backend y el worker de pagos usan uid/gid `1000:1000`. El directorio
+local `uploads/vouchers` debe existir y permitir escritura a ese usuario antes de
+subir archivos. Si Docker lo creó como `root:root`, corregir únicamente ese
+directorio con `sudo chown -R 1000:1000 uploads/vouchers`. Comprobar escritura con
+`docker compose exec backend python -c "import os; print(os.access('/app/uploads/vouchers', os.W_OK))"`.
+Un volumen no escribible devuelve `503 VOUCHER_ALMACENAMIENTO_NO_DISPONIBLE`;
+el arranque saludable de la API no valida los permisos del almacenamiento.
+
 ### 2. API y portal
 
 ```powershell

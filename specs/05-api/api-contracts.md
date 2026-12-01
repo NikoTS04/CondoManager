@@ -488,6 +488,13 @@ positiva con dos posiciones y capacidad `NUMERIC(12,2)`; la moneda es `PEN` o
 `USD` y coincide con la del condominio; el vencimiento pertenece al periodo; y
 solo existe una fila por `(condominio_id, periodo)`.
 
+Selección por torre en Junta: el cliente envía `edificio_id` opcional al GET
+`/presupuestos/{id}/prorrateo` y usa la misma selección para fondos y exportación.
+La selección es de presentación: POST/PUT conservan todos los `items`, incluso
+los ocultos de otras torres, y la versión/aprobación continúa siendo global.
+Un ítem nuevo en una torre usa `DIRECTO_EDIFICIO` y su `edificio_id`; los gastos
+comunes se distinguen de los exclusivos. No se agrega `edificio_id` al presupuesto.
+
 | HTTP | `error_code` | Uso |
 | :---: | :--- | :--- |
 | `401` | `NO_AUTENTICADO` | Token ausente, inválido o expirado. |
@@ -502,6 +509,27 @@ registro persistido y solo continúa si `estado == APROBADO`. El cliente no pued
 reemplazar `monto_total` ni `fecha_vencimiento` durante la emisión.
 
 ### 2.3 Emisión de Cuotas (CON-11, Nicolás)
+
+#### Lectura administrativa por periodo
+
+`GET /cuotas/por-periodo?condominio_id={uuid}&periodo=YYYY-MM` permite a
+`SUPERADMIN`, `ADMIN_JUNTA` y `AUDITOR` consultar importes persistidos. Residente
+usa su estado de cuenta, no este listado. `condominio_id` es obligatorio para
+SuperAdmin y puede inferirse del contexto en los demás roles. Filtro opcional:
+`departamento_id`. La respuesta contiene `condominio_id`, `periodo`, `moneda`,
+`emitido`, `lote_id`, `fecha_emision`, `total_cuotas` y `cuotas`, con UUID de cuota,
+departamento/torre, número, coeficiente, `monto_total_exigible`, `monto_pagado`,
+`monto_pendiente` y `estado`. Los importes son cadenas decimales con dos posiciones.
+`total_cuotas` es el número del periodo completo, aun usando el filtro de unidad.
+
+El lote determina la emisión; cuotas históricas sin lote también bloquean una
+nueva emisión (`emitido=true`, metadatos de lote nulos). No se filtra por unidad
+activa: las cuotas emitidas conservan su visibilidad histórica. Sin lote ni cuotas
+se devuelve `emitido=false`, lista vacía y total cero. No se crea auditoría ni
+modifica dinero en esta lectura. Encabezados: `Cache-Control: private, no-store`
+y `Vary: Authorization`. Errores: 401, 403, 404 (condominio ausente), 422
+(periodo/contexto inválido). El cliente conserva `error_code` y `status` del POST
+para tratar `409 LOTE_YA_EMITIDO` como estado a consultar, no como nuevo intento.
 - **`POST /api/v1/cuotas/emitir-lote`**
   - *Descripción:* Genera las cuotas del mes para todas las unidades activas del condominio.
   - *Request Body:*

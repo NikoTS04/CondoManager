@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from src.core.errors import APIError
 from src.core.models_audit import AuditoriaLogORM
 from src.modules.condominios.models import Departamento
+from src.modules.cuotas.consulta import consultar_periodo
 from src.modules.cuotas.models import CuotaMantenimiento, EventoLoteOutbox, LoteCuotas
 from src.modules.cuotas.saldos.models import AplicacionSaldoFavor
 from src.modules.cuotas.saldos.service import SaldosFavorService
@@ -63,6 +64,25 @@ def borrador(contexto):
 @when('el administrador emite el periodo "2026-10"')
 def emitir_administrador(contexto):
     contexto["respuesta"] = contexto["run"](emitir(contexto["factory"], contexto["cid"]))
+
+
+@when("se consultan las cuotas administrativas del periodo")
+def consultar_cuotas(contexto):
+    async def leer():
+        async with contexto["factory"]() as session:
+            return await consultar_periodo(session, contexto["cid"], "2026-10")
+
+    contexto["consulta"] = contexto["run"](leer())
+
+
+@then("se informa el lote existente con sus importes y saldos persistidos")
+def consultar_lote_existente(contexto):
+    consulta = contexto["consulta"]
+    assert consulta.emitido and consulta.lote_id == contexto["respuesta"].lote_id
+    assert consulta.total_cuotas == 3
+    assert sum(Decimal(c.monto_total_exigible) for c in consulta.cuotas) == Decimal("100.00")
+    assert consulta.cuotas[0].monto_pagado == "33.34"
+    assert consulta.cuotas[0].monto_pendiente == "0.00"
 
 
 @when("se emite nuevamente el mismo condominio y periodo")

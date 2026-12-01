@@ -28,3 +28,14 @@ export function calcularCuota(total: string, coeficiente: string): string | null
   const centimosRedondeados = (numerador + TOTAL_ALICUOTAS / BigInt(2)) / TOTAL_ALICUOTAS;
   return fromCents(centimosRedondeados);
 }
+
+/** Solo referencia legacy: normaliza el padrón activo, sin replicar la emisión. */
+export function calcularCuotaNormalizada(total: string, coeficiente: string, activos: string[]): string | null {
+  if (!isValidMoney(total) || !activos.length ||
+    [coeficiente, ...activos].some((c) => !/^\d+\.\d{4}$/.test(c))) return null;
+  if (toCents(total) < BigInt(0)) return null;
+  const peso = (c: string) => BigInt(c.replace(".", ""));
+  if (activos.some((c) => peso(c) <= BigInt(0)) || peso(coeficiente) <= BigInt(0)) return null;
+  const suma = activos.reduce((a, c) => a + peso(c), BigInt(0));
+  return fromCents((toCents(total) * peso(coeficiente) + suma / BigInt(2)) / suma);
+}
