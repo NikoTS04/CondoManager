@@ -143,6 +143,8 @@ paths:
     $ref: './egresos.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1egresos~1%7Begreso_id%7D~1aprobaciones'
   /condominios/{condominio_id}/egresos/{egreso_id}/cancelar:
     $ref: './egresos.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1egresos~1%7Begreso_id%7D~1cancelar'
+  /condominios/{condominio_id}/egresos/{egreso_id}/reabrir:
+    $ref: './egresos.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1egresos~1%7Begreso_id%7D~1reabrir'
   /condominios/{condominio_id}/egresos/{egreso_id}/pagos:
     $ref: './egresos.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1egresos~1%7Begreso_id%7D~1pagos'
   /condominios/{condominio_id}/egresos/{egreso_id}/pagos/intentos-fallidos:

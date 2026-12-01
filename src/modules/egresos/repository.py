@@ -76,8 +76,10 @@ class SQLAlchemyEgresosRepository:
             )
             .options(
                 selectinload(Egreso.concepto),
+                selectinload(Egreso.proveedor_registrado),
                 selectinload(Egreso.documentos),
                 selectinload(Egreso.aprobaciones),
+                selectinload(Egreso.historial),
                 selectinload(Egreso.pagos).selectinload(PagoEgreso.movimientos),
             )
         )
@@ -102,6 +104,7 @@ class SQLAlchemyEgresosRepository:
             .where(Egreso.condominio_id == condominio_id)
             .options(
                 selectinload(Egreso.concepto),
+                selectinload(Egreso.proveedor_registrado),
                 selectinload(Egreso.documentos),
                 selectinload(Egreso.aprobaciones),
                 selectinload(Egreso.pagos).selectinload(PagoEgreso.movimientos),

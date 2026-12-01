@@ -1,8 +1,4 @@
-"""Reglas de registro y consulta de gastos (CON-51).
-
-Esta etapa no implementa aprobación, presentación ni pagos. Las referencias a
-CON-48/49 se rechazan mientras sus tablas no estén integradas en esta rama.
-"""
+"""Registro, consulta y documentos privados de los egresos."""
 
 import asyncio
 import logging
@@ -27,9 +23,11 @@ from src.modules.egresos.schemas import (
     CrearEgresoRequest,
     DocumentoFinancieroResponse,
     EgresoResponse,
+    ProveedorResumenResponse,
 )
 from src.modules.egresos.storage import get_egresos_storage
 from src.modules.pagos.repository import SQLAlchemyPagosRepository
+from src.modules.proveedores.repository import SQLAlchemyProveedoresRepository
 
 ROLES_LECTURA = {
     RolUsuario.SUPERADMIN.value,
@@ -199,11 +197,13 @@ class EgresosService:
             )
 
     @staticmethod
-    def _serializar(egreso: Egreso) -> EgresoResponse:
+    def _serializar(egreso: Egreso, *, incluir_historial=False) -> EgresoResponse:
         concepto = egreso.concepto
         proveedor = None
-        # No cargar ni simular proveedor: referencias no nulas se rechazan mientras
-        # CON-48/49 no esté disponible. El DTO conserva el slot para el adapter futuro.
+        if egreso.proveedor_registrado is not None:
+            proveedor = ProveedorResumenResponse.model_validate(
+                egreso.proveedor_registrado, from_attributes=True
+            )
         documentos = [DocumentoFinancieroResponse.model_validate(d) for d in egreso.documentos]
         aprobaciones = [
             {
@@ -264,22 +264,34 @@ class EgresosService:
             documentos=documentos,
             aprobaciones=aprobaciones,
             pagos=pagos,
+            historial=egreso.historial if incluir_historial else [],
         )
+
+    async def _validar_proveedor(self, cid, proveedor_id, contrato_id):
+        if proveedor_id is None and contrato_id is None:
+            return
+        directorio = SQLAlchemyProveedoresRepository(self.session)
+        proveedor = await directorio.obtener_por_id(cid, proveedor_id) if proveedor_id else None
+        if proveedor is None or not proveedor.activo:
+            raise APIError(
+                409, "PROVEEDOR_NO_DISPONIBLE", "Seleccione un proveedor activo del condominio."
+            )
+        if contrato_id is not None:
+            contrato = await directorio.obtener_contrato_por_id(cid, contrato_id)
+            if contrato is None or contrato.proveedor_id != proveedor_id:
+                raise APIError(
+                    409, "REFERENCIA_CONTRATO_INVALIDA", "El contrato no pertenece al proveedor."
+                )
 
     async def registrar(
         self, actor: dict, condominio_id: UUID, request: CrearEgresoRequest
     ) -> EgresoResponse:
         cid = self._autorizar(actor, condominio_id, escritura=True)
-        if request.proveedor_id is not None or request.contrato_id is not None:
-            raise APIError(
-                409,
-                "PROVEEDOR_NO_DISPONIBLE",
-                "El directorio CON-48/49 todavía no está integrado en esta versión.",
-            )
         self._validate_text(request)
 
         try:
             await self._bloquear_contexto(cid, escritura=True)
+            await self._validar_proveedor(cid, request.proveedor_id, request.contrato_id)
             await self._validate_links(
                 cid,
                 concepto_id=request.concepto_id,
@@ -291,8 +303,8 @@ class EgresosService:
                 id=uuid4(),
                 condominio_id=cid,
                 concepto_id=request.concepto_id,
-                proveedor_id=None,
-                contrato_id=None,
+                proveedor_id=request.proveedor_id,
+                contrato_id=request.contrato_id,
                 presupuesto_id=request.presupuesto_id,
                 item_presupuesto_id=request.item_presupuesto_id,
                 descripcion=request.descripcion,
@@ -336,7 +348,7 @@ class EgresosService:
         egreso = await self.repository.obtener_egreso(cid, egreso_id)
         if egreso is None:
             raise APIError(404, "EGRESO_NO_ENCONTRADO", "No existe el egreso en este condominio.")
-        return self._serializar(egreso)
+        return self._serializar(egreso, incluir_historial=True)
 
     async def listar(
         self,
@@ -378,18 +390,7 @@ class EgresosService:
         request: ActualizarEgresoRequest,
     ) -> EgresoResponse:
         cid = self._autorizar(actor, condominio_id, escritura=True)
-        fields = request.model_fields_set - {"version_esperada"}
         self._validate_text(request)
-        if any(
-            getattr(request, key) is not None
-            for key in ("proveedor_id", "contrato_id")
-            if key in fields
-        ):
-            raise APIError(
-                409,
-                "PROVEEDOR_NO_DISPONIBLE",
-                "El directorio CON-48/49 todavía no está integrado en esta versión.",
-            )
 
         try:
             await self._bloquear_contexto(cid, escritura=True)
@@ -413,19 +414,8 @@ class EgresosService:
                     {"version_actual": egreso.version},
                 )
 
-            if "proveedor_id" in fields and request.proveedor_id is None:
-                if egreso.contrato_id is not None and "contrato_id" not in fields:
-                    raise APIError(
-                        422,
-                        "REFERENCIA_CONTRATO_INVALIDA",
-                        "Elimine el contrato en la misma actualización que el proveedor.",
-                    )
-
             anterior = _snapshot(egreso)
             cambios = request.model_dump(exclude_unset=True, exclude={"version_esperada"})
-            cambios.pop("proveedor_id", None)
-            cambios.pop("contrato_id", None)
-            cambios.pop("version_esperada", None)
             for campo, valor in cambios.items():
                 if valor is None and campo in {
                     "concepto_id",
@@ -438,6 +428,12 @@ class EgresosService:
             efectivo = {k: v for k, v in cambios.items() if getattr(egreso, k) != v}
             if not efectivo:
                 return self._serializar(egreso)
+            if "proveedor_id" in efectivo or "contrato_id" in efectivo:
+                await self._validar_proveedor(
+                    cid,
+                    efectivo.get("proveedor_id", egreso.proveedor_id),
+                    efectivo.get("contrato_id", egreso.contrato_id),
+                )
 
             concepto_id = efectivo.get("concepto_id", egreso.concepto_id)
             presupuesto_id = efectivo.get("presupuesto_id", egreso.presupuesto_id)
@@ -480,31 +476,21 @@ class EgresosService:
         self,
         actor: dict,
         condominio_id: UUID,
-        egreso_id: UUID,
+        egreso_id: UUID | None,
         archivo: UploadFile,
         tipo: str,
     ) -> DocumentoFinancieroResponse:
         cid = self._autorizar(actor, condominio_id, escritura=True)
-        if tipo == "EVIDENCIA_PAGO":
+        if tipo not in {"SUSTENTO", "EVIDENCIA_PAGO", "APERTURA_CAJA"} or (
+            (tipo == "APERTURA_CAJA") != (egreso_id is None)
+        ):
             raise APIError(
-                409,
-                "CON52_NO_DISPONIBLE",
-                "La evidencia de pago se habilitará junto con CON-52.",
-            )
-        if tipo != "SUSTENTO":
-            raise APIError(
-                422, "TIPO_DOCUMENTO_INVALIDO", "El tipo de documento no es válido para CON-51."
+                422, "TIPO_DOCUMENTO_INVALIDO", "El tipo de documento no corresponde al recurso."
             )
 
-        # Comprueba autorización del recurso antes de consumir o escribir el archivo.
-        previo = await self.repository.obtener_egreso(cid, egreso_id)
-        if previo is None:
-            raise APIError(404, "EGRESO_NO_ENCONTRADO", "No existe el egreso en este condominio.")
-        if previo.estado != "BORRADOR":
-            raise APIError(
-                409,
-                "EGRESO_NO_EDITABLE",
-                "El sustento solo puede adjuntarse a un egreso BORRADOR.",
+        if egreso_id is not None:
+            self._validar_destino_documento(
+                await self.repository.obtener_egreso(cid, egreso_id), tipo
             )
 
         storage = get_egresos_storage()
@@ -526,23 +512,17 @@ class EgresosService:
         storage_created = True
         try:
             await self._bloquear_contexto(cid, escritura=True)
-            egreso = await self.repository.obtener_egreso(cid, egreso_id, bloquear=True)
-            if egreso is None:
-                raise APIError(
-                    404, "EGRESO_NO_ENCONTRADO", "No existe el egreso en este condominio."
-                )
-            if egreso.estado != "BORRADOR":
-                raise APIError(
-                    409,
-                    "EGRESO_NO_EDITABLE",
-                    "El sustento solo puede adjuntarse a un egreso BORRADOR.",
-                )
+            anterior = {}
+            if egreso_id is not None:
+                egreso = await self.repository.obtener_egreso(cid, egreso_id, bloquear=True)
+                self._validar_destino_documento(egreso, tipo)
+                anterior = _snapshot(egreso)
             ahora = datetime.now(UTC)
             documento = DocumentoFinanciero(
                 id=uuid4(),
                 condominio_id=cid,
-                egreso_id=egreso.id,
-                tipo="SUSTENTO",
+                egreso_id=egreso_id,
+                tipo=tipo,
                 archivo_nombre=nombre_visible,
                 mime=mime_guardado or mime,
                 tamano_bytes=len(datos),
@@ -556,10 +536,10 @@ class EgresosService:
                 actor,
                 cid,
                 "DOCUMENTO_EGRESO_ADJUNTADO",
-                "SUSTENTO_EGRESO_CON51",
-                _snapshot(egreso),
+                "SUSTENTO_EGRESO_CON51" if tipo == "SUSTENTO" else tipo,
+                anterior,
                 {
-                    "egreso_id": str(egreso.id),
+                    "egreso_id": str(egreso_id) if egreso_id else None,
                     "documento_id": str(documento.id),
                     "tipo": documento.tipo,
                     "sha256": digest,
@@ -579,18 +559,27 @@ class EgresosService:
                     logger.exception("No se pudo compensar un archivo financiero sin registro")
             raise
 
+    @staticmethod
+    def _validar_destino_documento(egreso, tipo):
+        if egreso is None:
+            raise APIError(404, "EGRESO_NO_ENCONTRADO", "No existe el egreso en este condominio.")
+        if tipo == "SUSTENTO" and egreso.estado != "BORRADOR":
+            raise APIError(409, "EGRESO_NO_EDITABLE", "El sustento requiere un egreso en borrador.")
+        if tipo == "EVIDENCIA_PAGO" and egreso.estado not in {"APROBADO", "PAGO_PARCIAL"}:
+            raise APIError(409, "EGRESO_ESTADO_INVALIDO", "El egreso requiere aprobación vigente.")
+
     async def consultar_documento(
         self,
         actor: dict,
         condominio_id: UUID,
-        egreso_id: UUID,
+        egreso_id: UUID | None,
         documento_id: UUID,
     ) -> tuple[bytes, str, str]:
         cid = self._autorizar(actor, condominio_id, escritura=False)
         if await self.repository.obtener_condominio(cid) is None:
             raise APIError(404, "CONDOMINIO_NO_ENCONTRADO", "No existe el condominio.")
         documento = await self.repository.obtener_documento(cid, documento_id, egreso_id=egreso_id)
-        if documento is None or documento.tipo != "SUSTENTO":
+        if documento is None or (documento.tipo == "APERTURA_CAJA") != (egreso_id is None):
             raise APIError(
                 404, "DOCUMENTO_EGRESO_NO_ENCONTRADO", "No existe el documento solicitado."
             )

@@ -603,11 +603,12 @@ integración con CON-48/49 está en
 | `POST /condominios/{condominio_id}/egresos` | Junta escritura | JSON con concepto, descripción, justificación, importe solicitado, moneda, fecha del gasto y referencias opcionales; `201 BORRADOR`. No crea pago ni salida de caja. |
 | `GET /condominios/{condominio_id}/egresos/{egreso_id}` | Junta/Auditor contexto | Detalle, estado, versión, proveedor (campos de lectura), documentos, aprobaciones, pagos e historial. |
 | `PATCH /condominios/{condominio_id}/egresos/{egreso_id}` | Junta escritura | Solo `BORRADOR`, `version_esperada` obligatoria; `200`. Cambio de importe incrementa versión. |
-| `POST /condominios/{condominio_id}/egresos/{egreso_id}/documentos` | Junta escritura | Multipart `archivo`, `tipo`; CON-51 acepta `SUSTENTO` en egreso `BORRADOR`; `EVIDENCIA_PAGO` queda para CON-52. `201` con metadatos y UUID, no URL pública. |
+| `POST /condominios/{condominio_id}/egresos/{egreso_id}/documentos` | Junta escritura | Multipart `archivo`, `tipo`; `SUSTENTO` en `BORRADOR` o `EVIDENCIA_PAGO` en `APROBADO` o `PAGO_PARCIAL`. `201` con metadatos y UUID, no URL pública. |
 | `GET /condominios/{condominio_id}/egresos/{egreso_id}/documentos/{documento_id}` | Junta/Auditor contexto | Contenido inline privado, `Cache-Control: no-store`. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/presentar` | Junta escritura | `{version_esperada}`; exige sustento y política configurada; `200 PENDIENTE_APROBACION`. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/aprobaciones` | Junta escritura | `{decision: APROBAR|RECHAZAR, version_esperada, motivo?}`; rechazo requiere motivo; `200` historial/estado resultante. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/cancelar` | Junta escritura | `{version_esperada, motivo}`; solo sin pagos confirmados; `200 CANCELADO`. |
+| `POST /condominios/{condominio_id}/egresos/{egreso_id}/reabrir` | Junta escritura | `{version_esperada, motivo}`; devuelve a borrador con nueva versión y conserva las decisiones anteriores. |
 
 El request de creación acepta `concepto_id`, `proveedor_id?`, `contrato_id?`,
 `presupuesto_id?`, `item_presupuesto_id?`, `descripcion`, `justificacion`,
@@ -621,18 +622,19 @@ vinculan el gasto presupuestado: no alteran ni el snapshot aprobado ni caja.
 
 `GET /condominios/{condominio_id}/egresos/configuracion-aprobacion` devuelve
 `umbral: string|null`, `version`, `pagos_parciales_habilitados` y estado de
-configuración. Si aún no hay umbral, no se inventa uno: presentación/aprobación
+configuración. La versión es cero mientras no exista configuración. Si aún no hay umbral, no se inventa uno: presentación/aprobación
 responde `409 APROBACION_CONFIGURACION_REQUERIDA`.
 
 `PUT` sobre la misma ruta configura `umbral` explícito, `pagos_parciales_habilitados`
-(inicialmente `false`) y `version_esperada`; requiere rol administrativo existente,
-contexto y auditoría. La asignación final de administración de esta política debe
-ratificarse con Tesorería. No hay rol adicional.
+(inicialmente `false`) y `version_esperada`; requiere SuperAdmin o Junta
+de su condominio. La actualización queda auditada.
 
 Un registrador no puede aprobar su egreso (`403 REGISTRADOR_NO_PUEDE_APROBAR`).
 La decisión se vincula a versión e importe. La aprobación única requerida hasta
 el umbral deja estado `APROBADO`; sobre el umbral, la primera mantiene
 `PENDIENTE_APROBACION` y la siguiente, de otro actor, habilita `APROBADO`.
+Un aumento sobre el importe pactado también exige dos aprobaciones, incluso
+si el importe solicitado queda dentro del umbral.
 Rechazar conserva actor, motivo, importe y versión. Una aprobación repetida por el
 mismo actor/versión responde `409 APROBACION_DUPLICADA`.
 
@@ -643,7 +645,7 @@ mismo actor/versión responde `409 APROBACION_DUPLICADA`.
 | `GET /condominios/{condominio_id}/caja` | Junta/Auditor contexto | Cuentas, moneda, saldo derivado y movimientos paginados. |
 | `POST /condominios/{condominio_id}/caja/documentos` | Junta escritura | Multipart con evidencia privada de apertura; devuelve `documento_id`, sin URL pública. |
 | `GET /condominios/{condominio_id}/caja/documentos/{documento_id}` | Junta/Auditor contexto | Lectura privada inline de evidencia de apertura. |
-| `POST /condominios/{condominio_id}/caja/aperturas` | Junta escritura con permiso vigente | Alias/referencia no sensible de cuenta, saldo conciliado, moneda, fecha de corte, referencia de conciliación y `documento_id` de sustento; requiere `Idempotency-Key`; `201`. Sin apertura previa para esa cuenta. |
+| `POST /condominios/{condominio_id}/caja/aperturas` | SuperAdmin o Junta de su condominio | Alias/referencia no sensible de cuenta, saldo conciliado, moneda, fecha de corte, referencia de conciliación y `documento_id` de sustento; requiere `Idempotency-Key`; `201`. Sin apertura previa para esa cuenta. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/pagos` | Junta escritura | `Idempotency-Key`; cuenta, monto, fecha real, referencia bancaria y `documento_id` tipo `EVIDENCIA_PAGO`; `201` confirmado y movimiento único. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/pagos/intentos-fallidos` | Junta escritura | `Idempotency-Key`; cuenta, monto, fecha, referencia, motivo y evidencia opcional; conserva `FALLIDO` sin movimiento de caja. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/pagos/{pago_id}/reversos` | Junta escritura con permiso vigente | `Idempotency-Key` y motivo; inserta reverso compensatorio y conserva el pago original. |

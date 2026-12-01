@@ -4,7 +4,7 @@
 
 - **Identificador:** DOM-06 / PROC-06
 - **Responsables:** Tesorería / Junta Directiva
-- **Estado:** CON-51 parcialmente implementado; CON-52 pendiente
+- **Estado:** Flujo de aprobación, pago y caja operativa de CON-52 implementado
 - **Versión:** 2.2
 - **Módulo de egresos:** `src/modules/egresos/`
 - **Proceso normativo:** [PROC-06](../../02-processes-and-automations/proc-06-egresos-y-proveedores.md)
@@ -16,8 +16,8 @@ aprobación del egreso, pago real a proveedor y movimientos del fondo de moras.
 No son estados ni registros intercambiables.
 
 Las capacidades de conceptos presupuestales y fondos de mora (0018–0020) están
-implementadas prospectivamente. Su existencia no significa que CON-51/52, la caja
-bancaria de proveedores, ni el pago al proveedor estén implementados.
+implementadas prospectivamente y siguen su propio registro, separado de la caja
+operativa de proveedores.
 
 ## 2. Relaciones y contrato con proveedores
 
@@ -69,9 +69,8 @@ cadenas Decimal con dos posiciones, `NUMERIC(12,2)` y nunca `float`.
   estrictamente lectura. No se crean roles nuevos en esta historia.
 - Configuración faltante bloquea presentación/decisión, pero no alta de borrador,
   consulta o edición permitida. Cambios de política quedan auditados y versionados.
-- La asignación de qué rol existente puede administrar el umbral y quién puede
-  iniciar una apertura de caja se ratificará con Tesorería; mientras tanto, no se
-  permite operar esas acciones por privilegio implícito.
+- SuperAdmin y Junta del mismo condominio pueden configurar el umbral,
+  habilitar pagos parciales y registrar aperturas de caja conciliadas.
 
 ## 5. Pago y caja
 
@@ -148,4 +147,4 @@ URLs públicas ni rutas internas.
 
 Rutas canónicas, esquemas y errores: [contrato API](../../05-api/api-contracts.md#con-51-y-con-52-egresos-aprobaciones-pagos-y-caja)
 y [OpenAPI](../../03-contracts/openapi/egresos.paths.yaml). La especificación
-describe el objetivo; no acredita implementación.
+describe el comportamiento esperado del módulo.

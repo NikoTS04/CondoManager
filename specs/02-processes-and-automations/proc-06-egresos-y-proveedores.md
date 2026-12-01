@@ -3,7 +3,7 @@
 ## 1. Ficha del Proceso
 - **Identificador:** PROC-06
 - **Responsable del Módulo:** **Tesorería / Administración**
-- **Estado:** Contrato CON-51/52 definido; CON-51 parcial, CON-52 pendiente
+- **Estado:** CON-52 implementado sobre el registro de egresos de CON-51
 - **Versión:** 1.2
 - **Módulos Vinculados:** PROC-03 (Notificaciones), PROC-08 (Reportes)
 
@@ -107,6 +107,9 @@ La integración con CON-48/49 se rige por
   consultar, pero no presentar para aprobación ni decidir hasta configurar la
   política. El importe aprobado queda ligado a su versión; editarlo invalida las
   aprobaciones vigentes sin borrar su historia.
+- Si el importe solicitado supera el pactado, se requiere una segunda
+  aprobación aunque el total esté dentro del umbral. Toda presentación registra
+  el número mínimo de aprobaciones exigido para esa versión.
 - Aprobar no afecta caja. Después de la ejecución bancaria, Tesorería registra
   fecha efectiva, importe, referencia, cuenta y evidencia. Confirmar se bloquea
   hasta que exista apertura conciliada de caja para esa cuenta/moneda.
