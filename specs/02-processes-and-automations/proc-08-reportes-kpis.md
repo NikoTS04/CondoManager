@@ -3,14 +3,16 @@
 ## 1. Ficha del Proceso
 - **Identificador:** PROC-08
 - **Responsable del Módulo:** **Junta Directiva / Tesorería**
-- **Estado:** En Especificación
-- **Versión:** 1.0
+- **Estado:** Cierre mensual y balance PDF implementados; KPIs y publicación a propietarios pendientes
+- **Versión:** 2.0
 - **Módulos Vinculados:** PROC-01 (Cuotas), PROC-02 (Pagos), PROC-06 (Egresos)
 
 ---
 
 ## 2. Propósito y Alcance del Proceso
-Calcular y consolidar en tiempo real los indicadores clave de desempeño financiero y operativo del condominio, y generar de manera automatizada los balances mensuales y estados de rendición de cuentas descargables en formato PDF para las asambleas de propietarios.
+Consolidar el mes operativo en un snapshot inmutable y generar el balance de
+rendición de cuentas en PDF. Los indicadores en tiempo real y la publicación a
+propietarios se implementan en historias separadas.
 
 ---
 
@@ -23,31 +25,66 @@ Calcular y consolidar en tiempo real los indicadores clave de desempeño financi
 | **Flujo de Caja Neto** | $\sum \text{Ingresos Conciliados} - \sum \text{Egresos Ejecutados}$ | Mensual | Muestra si el condominio opera con superávit o déficit en el periodo. |
 | **Fondo de Reserva Acumulado** | $\sum \text{Aportes Reserva} - \sum \text{Gastos Emergencia}$ | Continua | Capital de contingencia disponible ante fallas mayores de infraestructura. |
 
+REP-01/REP-02 exponen estos indicadores. El cierre de REP-03 calcula solo los
+totales necesarios para el balance; no publica una tasa de morosidad ni un KPI de
+puntualidad.
+
 ---
 
-## 4. Generador Automatizado de Balances Mensuales (PDF)
-Estado 0020: reporte de prorrateo y sus exportaciones PDF/DOCX implementados.
-Se generan desde el mismo snapshot aprobado o captura versionada del borrador,
-con marca de estado y controles privados de ámbito. No constituyen todavía un
-balance bancario completo ni implementan el cierre mensual automático descrito
-más abajo. Fondos de moras cobradas, reservas, aplicaciones y reversos integrados
-en 0020; egresos de proveedores y cierre bancario completo no están incluidos.
+## 4. Cierre mensual y balance PDF (REP-03 / REP-04)
 
-Alcance normativo del [reporte de prorrateo](../02-domains/01-cuotas/prorrateo-y-mora-diaria.md#7-reporte-mensual-llenado-consulta-pdf-y-docx).
-El catálogo se carga explícitamente; la copia automática de conceptos recurrentes
-de otro periodo no forma parte de esta implementación.
-Permite llenado en borrador, precarga de conceptos, cálculo, previsualización y
-aprobación; descarga en PDF y DOCX desde la misma versión. Incluye CONDOMINIO →
-EDIFICIO → UNITARIO, gastos, abonos, financiamientos, coberturas con moras, fondos
-disponibles y anexo de centavos. Datos de entrada editables, totales calculados.
-Las versiones aprobadas son inmutables, los borradores se marcan y una exportación
-fallida no modifica estados financieros. El reporte general no expone vouchers
-ni información personal de vecinos; autorización por ámbito en cada descarga.
+Estado 0041: `cierres_mensuales` y `src/modules/reportes/` implementan el cierre
+manual por periodo y el balance PDF. El reporte de prorrateo (0018–0020) sigue
+siendo un documento presupuestal distinto y conserva su propio snapshot aprobado.
 
-Al cierre del último día calendario de cada mes:
-1. El sistema realiza un snapshot contable inmutable con:
-   - Resumen ejecutivo de ingresos y egresos.
-   - Detalle de recaudación por departamento (identificando unidades al día y deudoras).
-   - Detalle de facturas y recibos de proveedores pagados en el mes.
-   - Conciliación bancaria contra el extracto de cuenta bancaria.
-2. Genera el documento oficial `Balance_Mensual_[Periodo].pdf` accesible para consulta de todos los propietarios en el portal.
+### 4.1 Flujo
+
+1. Tesorería elige un periodo ya terminado (`YYYY-MM`).
+2. El sistema consolida, en una transacción consistente:
+   - ingresos aprobados por fecha bancaria,
+   - egresos y reversos por fecha de operación de caja,
+   - saldo de caja al corte,
+   - cuotas emitidas y cuentas por cobrar con antigüedad,
+   - recaudación emitida/cobrada/pendiente y estado por unidad.
+3. Si no hay diferencias, el cierre pasa a `CERRADO` y queda inmutable.
+4. Si hay comprobantes pendientes, caja negativa o pagos sin movimiento, queda
+   `EN_REVISION` y no se publica.
+5. El PDF se genera bajo demanda únicamente desde un cierre `CERRADO`.
+
+### 4.2 Reglas
+
+- Corte en `America/Lima`; solo meses terminados. El mes en curso responde
+  `422 PERIODO_NO_CERRADO`.
+- Ingresos: `comprobantes_pago.estado = APROBADO` y `fecha_operacion` en el mes.
+- Egresos: `movimientos_caja` de tipo `PAGO_EGRESO`/`REVERSO_PAGO` en el mes.
+- El saldo es el ledger interno de caja. No hay conciliación contra extracto
+  bancario externo en esta entrega.
+- No se suman monedas distintas: una cuenta con movimientos en otra moneda al
+  corte deja el cierre en revisión. Los egresos netos admiten reversos negativos.
+- Se excluyen pagos y devengos diarios posteriores al corte de las cuentas por
+  cobrar. La base legacy sin fechas se conserva sin inventar movimientos.
+- Un `CERRADO` no se recalcula ni se reabre. Un reintento sobre `EN_REVISION`
+  reemplaza el borrador y conserva una sola fila por `(condominio, periodo)`.
+- Un cierre no genera PDF si está `EN_REVISION`.
+
+### 4.3 Documento
+
+`Balance_Mensual_[Periodo].pdf` identifica condominio, periodo, moneda, fecha de
+cierre y fecha de generación. Incluye resumen, ingresos, egresos, recaudación,
+caja y cuentas por cobrar. Se regenera desde el snapshot; un fallo de exportación
+no modifica estados financieros.
+
+### 4.4 Auditoría
+
+Cada ejecución registra `CIERRE_MENSUAL_EN_REVISION` o `CIERRE_MENSUAL_CERRADO`
+en `auditoria_logs` con los siete campos obligatorios y el hash encadenado.
+
+---
+
+## 5. Fuera de alcance
+
+- KPIs en tiempo real y morosidad detallada (REP-01/REP-02).
+- Publicación/descarga para propietarios (REP-05).
+- Conciliación bancaria contra extracto externo.
+- Cierre automático programado.
+- Reapertura de periodos cerrados.

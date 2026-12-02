@@ -582,3 +582,45 @@ La decisión exacta de atomicidad exige que egreso/pago, movimiento y auditoría
 escriban en la misma transacción. Las escrituras de caja y aprobación se serializan
 con locks PostgreSQL; versión esperada evita lost updates. Los fondos de moras y
 sus aplicaciones permanecen en sus tablas 0020 y no se mezclan con caja operativa.
+
+# Extensión 0041 — cierre mensual y balance (REP-03/REP-04)
+
+`cierres_mensuales` guarda un único snapshot por condominio y periodo. Los
+importes se persisten como `NUMERIC(12,2)` y dentro de JSONB como cadenas
+decimales; nunca `float`.
+
+| Columna | Tipo | Nulo | Restricciones | Descripción |
+|---|---|---:|---|---|
+| `id` | `UUID` | NO | PK | Identificador del cierre. |
+| `condominio_id` | `UUID` | NO | FK `condominios` RESTRICT | Condominio del cierre. |
+| `periodo` | `VARCHAR(7)` | NO | `YYYY-MM` | Periodo cerrado en America/Lima. |
+| `estado` | `VARCHAR(20)` | NO | `EN_REVISION`/`CERRADO` | Estado del cierre. |
+| `moneda` | `VARCHAR(3)` | NO | `PEN`/`USD` | Moneda del condominio. |
+| `contenido` | `JSONB` | NO | - | Snapshot canónico con importes string. |
+| `hash_contenido` | `VARCHAR(64)` | NO | SHA-256 hex | Integridad del snapshot. |
+| `diferencias` | `JSONB` | NO | array | Bloqueos que impiden publicar. |
+| `total_ingresos` | `NUMERIC(12,2)` | NO | `>= 0` | Ingresos conciliados del periodo. |
+| `total_egresos` | `NUMERIC(12,2)` | NO | - | Egresos netos de reversos; puede ser negativo si el mes solo registra reversos. |
+| `total_cuentas_por_cobrar` | `NUMERIC(12,2)` | NO | `>= 0` | Saldo pendiente al corte. |
+| `saldo_caja` | `NUMERIC(12,2)` | NO | - | Saldo del ledger interno al corte. |
+| `ejecutado_por` | `UUID` | NO | FK `usuarios` RESTRICT | Actor de la última ejecución. |
+| `ejecutado_en` | `TIMESTAMPTZ` | NO | - | Fecha UTC de la ejecución. |
+| `cerrado_por` | `UUID` | SÍ | FK `usuarios` RESTRICT | Actor que publicó el cierre. |
+| `cerrado_en` | `TIMESTAMPTZ` | SÍ | - | Fecha UTC de publicación. |
+| `creado_en` | `TIMESTAMPTZ` | NO | default now | Creación del registro. |
+| `actualizado_en` | `TIMESTAMPTZ` | NO | default now | Última actualización del borrador. |
+
+Restricciones:
+
+- `UNIQUE (condominio_id, periodo)`.
+- `CHECK` de periodo, moneda, estado, ingresos/cuentas por cobrar no negativos y
+  hash SHA-256. `contenido` es un objeto y `diferencias` un array JSON.
+- `EN_REVISION` exige `cerrado_por`/`cerrado_en` nulos; `CERRADO` exige ambos
+  presentes y `diferencias = []`.
+- RLS habilitado por condominio.
+- Trigger que rechaza `UPDATE`/`DELETE` cuando `OLD.estado = 'CERRADO'`.
+
+El cierre `CERRADO` es inmutable y el PDF se regenera desde `contenido`. Un
+`EN_REVISION` puede recalcularse y reemplazar el borrador, sin duplicar filas.
+Cada ejecución registra `CIERRE_MENSUAL_EN_REVISION` o `CIERRE_MENSUAL_CERRADO`
+en `auditoria_logs` con la cadena de hash existente.

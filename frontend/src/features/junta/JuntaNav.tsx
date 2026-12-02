@@ -15,6 +15,7 @@ import {
   CalendarDays,
   Activity,
   CircleAlert,
+  FileText,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/cn";
@@ -31,6 +32,7 @@ export type JuntaSection =
   | "moras"
   | "proveedores"
   | "egresos"
+  | "reportes"
   | "incidencias"
   | "excepciones"
   | "comunicados"
@@ -48,6 +50,7 @@ const NAV_ITEMS = [
   { id: "moras", label: "Moras", Icon: Clock3 },
   { id: "proveedores", label: "Proveedores y contratos", Icon: Briefcase },
   { id: "egresos", label: "Egresos y caja", Icon: Coins },
+  { id: "reportes", label: "Reportes", Icon: FileText },
   { id: "incidencias", label: "Incidencias", Icon: ClipboardList },
   { id: "excepciones", label: "Excepciones", Icon: CircleAlert },
   { id: "comunicados", label: "Comunicados", Icon: Bell },

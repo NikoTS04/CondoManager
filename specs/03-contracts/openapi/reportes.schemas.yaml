@@ -1,0 +1,82 @@
+schemas:
+  Dinero:
+    type: string
+    pattern: '^(?:0|[1-9][0-9]{0,9})\.[0-9]{2}$'
+    description: Importe Decimal serializado como cadena; NUMERIC(12,2), no float.
+  Saldo:
+    type: string
+    pattern: '^-?(?:0|[1-9][0-9]{0,9})\.[0-9]{2}$'
+  Periodo:
+    type: string
+    pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+    example: '2026-11'
+  EstadoCierre:
+    type: string
+    enum: [EN_REVISION, CERRADO]
+  DiferenciaCierre:
+    type: object
+    additionalProperties: false
+    required: [codigo, mensaje]
+    properties:
+      codigo: {type: string}
+      mensaje: {type: string}
+      referencia: {anyOf: [{type: string}, {type: 'null'}]}
+  EjecutarCierreRequest:
+    type: object
+    additionalProperties: false
+    required: [periodo]
+    properties:
+      periodo: {$ref: '#/schemas/Periodo'}
+  CierreMensualResumen:
+    type: object
+    required:
+      - id
+      - condominio_id
+      - periodo
+      - estado
+      - moneda
+      - total_ingresos
+      - total_egresos
+      - total_cuentas_por_cobrar
+      - saldo_caja
+      - diferencias
+      - ejecutado_por
+      - ejecutado_en
+      - cerrado_en
+      - hash_contenido
+    properties:
+      id: {type: string, format: uuid}
+      condominio_id: {type: string, format: uuid}
+      periodo: {$ref: '#/schemas/Periodo'}
+      estado: {$ref: '#/schemas/EstadoCierre'}
+      moneda: {type: string, enum: [PEN, USD]}
+      total_ingresos: {$ref: '#/schemas/Dinero'}
+      total_egresos: {$ref: '#/schemas/Saldo'}
+      total_cuentas_por_cobrar: {$ref: '#/schemas/Dinero'}
+      saldo_caja: {type: string, pattern: '^-?(?:0|[1-9][0-9]{0,9})\.[0-9]{2}$'}
+      diferencias:
+        type: array
+        items: {$ref: '#/schemas/DiferenciaCierre'}
+      ejecutado_por: {type: string, format: uuid}
+      ejecutado_en: {type: string, format: date-time}
+      cerrado_en: {anyOf: [{type: string, format: date-time}, {type: 'null'}]}
+      hash_contenido: {type: string, pattern: '^[a-f0-9]{64}$'}
+  CierreMensualDetalle:
+    unevaluatedProperties: false
+    allOf:
+      - {$ref: '#/schemas/CierreMensualResumen'}
+      - type: object
+        required: [contenido]
+        properties:
+          contenido:
+            type: object
+            description: Snapshot canónico con importes string y las secciones resumen, recaudacion, ingresos, egresos, caja, cuentas_por_cobrar y diferencias.
+  ListaCierres:
+    type: object
+    additionalProperties: false
+    required: [items, hay_mas]
+    properties:
+      items:
+        type: array
+        items: {$ref: '#/schemas/CierreMensualResumen'}
+      hay_mas: {type: boolean}

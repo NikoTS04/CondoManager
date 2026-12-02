@@ -1,0 +1,81 @@
+paths:
+  /condominios/{condominio_id}/reportes/cierres:
+    parameters:
+      - {name: condominio_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: listarCierresMensuales
+      tags: [Reportes]
+      description: Lista los cierres del condominio, del periodo más reciente al más antiguo.
+      parameters:
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+      responses:
+        '200':
+          description: Página de cierres.
+          content:
+            application/json:
+              schema: {$ref: './reportes.schemas.yaml#/schemas/ListaCierres'}
+        '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '422': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+    post:
+      operationId: ejecutarCierreMensual
+      tags: [Reportes]
+      description: Consolida el periodo. Sin diferencias queda CERRADO; con diferencias queda EN_REVISION. Un periodo ya CERRADO no se recalcula.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './reportes.schemas.yaml#/schemas/EjecutarCierreRequest'}
+      responses:
+        '200':
+          description: Cierre consolidado o recalculado.
+          content:
+            application/json:
+              schema: {$ref: './reportes.schemas.yaml#/schemas/CierreMensualDetalle'}
+        '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '404': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '409': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '422': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+  /condominios/{condominio_id}/reportes/cierres/{periodo}:
+    parameters:
+      - {name: condominio_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: periodo, in: path, required: true, schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}}
+    get:
+      operationId: consultarCierreMensual
+      tags: [Reportes]
+      responses:
+        '200':
+          description: Detalle del cierre con snapshot y diferencias.
+          content:
+            application/json:
+              schema: {$ref: './reportes.schemas.yaml#/schemas/CierreMensualDetalle'}
+        '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '404': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '409': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '422': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+  /condominios/{condominio_id}/reportes/cierres/{periodo}/balance.pdf:
+    parameters:
+      - {name: condominio_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: periodo, in: path, required: true, schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}}
+    get:
+      operationId: descargarBalanceMensual
+      tags: [Reportes]
+      description: Genera el PDF desde el snapshot de un cierre CERRADO. No lee datos vivos.
+      responses:
+        '200':
+          description: Documento PDF.
+          headers:
+            Content-Disposition:
+              schema: {type: string}
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '404': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '409': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '422': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '503': {$ref: './sprint-2.paths.yaml#/responses/Error'}
