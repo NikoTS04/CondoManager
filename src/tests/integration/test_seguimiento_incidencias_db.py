@@ -10,7 +10,11 @@ from src.modules.incidencias.models import ActualizacionIncidencia, Incidencia
 from src.modules.usuarios.demo import id_demo
 from src.modules.usuarios.models import UsuarioRol
 from src.tests.integration.test_alta_usuarios_db import login, otro_condominio
-from src.tests.integration.test_asignacion_incidencias_db import junta, reportar_y_asignar
+from src.tests.integration.test_asignacion_incidencias_db import (
+    junta,
+    reportar_y_asignar,
+    reportar_y_asignar_historico,
+)
 from src.tests.integration.test_incidencias_db import JUNTA, RUTA, residente
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.postgres]
@@ -48,7 +52,7 @@ def resolucion(version, **cambios):
 async def test_avance_pasa_a_en_proceso_y_guarda_costo_decimal(api_usuarios):
     client, base = api_usuarios
     headers = await junta(client)
-    iid, _ = await reportar_y_asignar(client, headers)
+    iid, _ = await reportar_y_asignar_historico(client, base, headers)
     respuesta = await client.post(
         f"{RUTA}/{iid}/seguimiento",
         headers=headers,
@@ -84,24 +88,20 @@ async def test_avance_pasa_a_en_proceso_y_guarda_costo_decimal(api_usuarios):
     assert propia.json()["items"] == []
 
 
-async def test_resolucion_solo_desde_en_proceso_y_con_version_vigente(api_usuarios):
+async def test_resolucion_directa_desde_asignado_y_con_version_vigente(api_usuarios):
     client, base = api_usuarios
     headers = await junta(client)
     iid, _ = await reportar_y_asignar(client, headers)
-    prematura = await client.post(
+    desactualizada = await client.post(
         f"{RUTA}/{iid}/resolucion",
         headers=headers,
-        files=resolucion(2),
+        files=resolucion(1),
     )
-    assert prematura.status_code == 409, prematura.text
-
-    avanzada = await client.post(f"{RUTA}/{iid}/seguimiento", headers=headers, files=avance(2))
-    assert avanzada.status_code == 201, avanzada.text
-    version = avanzada.json()["version"]
+    assert desactualizada.status_code == 409, desactualizada.text
     resuelta = await client.post(
         f"{RUTA}/{iid}/resolucion",
         headers=headers,
-        files=resolucion(version),
+        files=resolucion(2),
     )
     assert resuelta.status_code == 201, resuelta.text
     assert resuelta.json()["estado"] == "RESUELTO"
@@ -126,7 +126,7 @@ async def test_resolucion_solo_desde_en_proceso_y_con_version_vigente(api_usuari
 async def test_permisos_y_evidencia_privada_del_historial(api_usuarios):
     client, base = api_usuarios
     headers = await junta(client)
-    iid, _ = await reportar_y_asignar(client, headers)
+    iid, _ = await reportar_y_asignar_historico(client, base, headers)
     publico = await client.post(
         f"{RUTA}/{iid}/seguimiento",
         headers=headers,
@@ -186,7 +186,7 @@ async def test_permisos_y_evidencia_privada_del_historial(api_usuarios):
 async def test_evidencia_invalida_conserva_el_avance(api_usuarios):
     client, base = api_usuarios
     headers = await junta(client)
-    iid, _ = await reportar_y_asignar(client, headers)
+    iid, _ = await reportar_y_asignar_historico(client, base, headers)
     archivo = ("falso.png", BytesIO(b"no-es-una-imagen"), "image/png")
     respuesta = await client.post(
         f"{RUTA}/{iid}/seguimiento",

@@ -189,7 +189,7 @@ function DetalleIncidencia({ id }: { id: string }) {
               onActualizada={(detalle) => {
                 setIncidencia(detalle);
                 setConfirmacion(
-                  detalle.estado === "RESUELTO" ? "Incidencia resuelta." : "Avance guardado.",
+                  detalle.estado === "RESUELTO" ? "Incidencia resuelta. Los cargos correspondientes están registrados." : "Costo único confirmado.",
                 );
                 setRevisionConsulta((actual) => actual + 1);
               }}

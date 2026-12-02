@@ -105,6 +105,35 @@ Reenviar el reporte de CON-53 devuelve el comprobante original de registro.
 
 ### Seguimiento y resolución de incidencias (CON-56)
 
+- **Contrato vigente de costo único:** la primera asignación admite multipart
+  (y JSON sin archivo para clientes existentes) con `version`, responsable,
+  `plazo`, `nota` opcional, `repuesto`, `monto_repuesto`, `monto_mano_obra` y
+  una `evidencia` opcional. Importes como cadenas decimales no negativas, hasta
+  2 decimales, suma dentro de `NUMERIC(12,2)`; ambos importes son obligatorios en
+  la primera asignación. Reasignar admite omitirlos y nunca cambia el costo.
+  `Idempotency-Key` incluye la huella del archivo. Evidencia inválida devuelve 422.
+- `GET /incidencias/{id}/costo-unico`: solo Junta/Auditor, devuelve `costo`
+  (desglose y total o null), `repartos` publicados y `requiere_regularizacion`.
+  No expone el sustento interno al residente.
+- `POST /incidencias/{id}/costo-unico` (multipart): regulariza un histórico
+  `ASIGNADO`/`EN_PROCESO` sin repartos mediante `version`, `repuesto`, ambos
+  importes y una evidencia opcional. Requiere `Idempotency-Key`; crea un único
+  costo, conserva el historial y no suma costos anteriores. 409 si ya hay cargos.
+- `POST /incidencias/{id}/resolucion/previsualizacion` (JSON): `metodo`
+  (`EQUITATIVA`/`POR_ALICUOTA`); devuelve el reparto y su huella, calculados en
+  servidor según alcance torre/condominio. Reutiliza el reparto si ya se publicó.
+- `POST /incidencias/{id}/resolucion` (multipart): `version`, `descripcion`,
+  `publico` opcional, una `evidencia` opcional, `metodo` y `huella` obligatorios
+  para un costo positivo aún no repartido. Rechaza `repuesto`, `monto` y otros
+  campos extra. Acepta `Idempotency-Key` UUID; si falta se deriva del ticket y su
+  versión. Desde `ASIGNADO` o `EN_PROCESO` guarda resolución, cargos y auditorías
+  atómicamente. Reintentar devuelve el resultado sin duplicar; clave distinta
+  sobre un ticket ya resuelto responde 409. Total cero o histórico ya repartido
+  no crea cargos. Una reapertura conserva el reparto original.
+
+Las siguientes reglas de **seguimiento histórico** conservan lectura y
+compatibilidad; no admiten escrituras en tickets con costo único:
+
 - `POST /incidencias/{incidencia_id}/seguimiento` (`ADMIN_JUNTA` del condominio,
   multipart): `version`, `comentario` (1–2000), `publico` (por defecto `true`),
   `repuesto` opcional y `monto` decimal opcional (`NUMERIC(12,2)`, sin `float`),
@@ -112,11 +141,8 @@ Reenviar el reporte de CON-53 devuelve el comprobante original de registro.
   el ticket estaba `ASIGNADO`, lo pasa a `EN_PROCESO`. Un archivo inválido se
   descarta con advertencia y el avance se conserva. Devuelve `201` y el DTO del
   ticket.
-- `POST /incidencias/{incidencia_id}/resolucion` (`ADMIN_JUNTA`, multipart):
-  `version`, `descripcion` (1–2000) y los mismos campos opcionales de costo y
-  evidencia. Solo aplica desde `EN_PROCESO`; en otro estado responde `409`.
-  Pasa el ticket a `RESUELTO`. El proveedor no puede invocar ninguna de estas
-  rutas.
+- La resolución histórica usa el contrato vigente anterior y no acepta nuevos
+  costos; si todavía no tiene cargos exige regularizar antes su costo único.
 - `GET /incidencias/{incidencia_id}/historial`: Junta y Auditor del condominio
   ven todas las actualizaciones, incluidos costos y sustentos; el residente ve
   solo las marcadas `publico: true` de su propio reporte. Devuelve `items` y
@@ -905,7 +931,12 @@ resultado de cada job. Siempre 200; nunca expone URLs ni credenciales. Sin cach�
 `operacion` y `referencia_diagnostico`; las de job solo las ve SUPERADMIN. `limit`, `offset`,
 `estado`, `condominio_id`. Detalle: [notificaciones §9](../02-domains/03-notificaciones/spec.md)
 y [`monitoreo.paths.yaml`](../03-contracts/openapi/monitoreo.paths.yaml).
-# Incremento PROC-07: reparto por costo y pago dirigido
+# Compatibilidad PROC-07: reparto histórico por costo y pago dirigido
+
+Las rutas independientes siguientes solo publican costos históricos de tickets
+sin costo único. En el flujo vigente, el único costo se reparte mediante la
+resolución transaccional descrita en CON-56; intentar publicarlo por estas rutas
+responde 409. La consulta y los pagos de cargos publicados siguen disponibles.
 
 - `POST /incidencias/{iid}/costos/{actualizacion_id}/reparto/previsualizacion`:
   Junta del condominio; JSON `{alcance: TODOS|SELECCIONADOS,

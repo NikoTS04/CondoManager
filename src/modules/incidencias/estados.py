@@ -5,7 +5,7 @@ from types import MappingProxyType
 _TRANSICIONES = {
     "REGISTRADO": frozenset({"RECHAZADO", "ASIGNADO"}),
     "RECHAZADO": frozenset(),
-    "ASIGNADO": frozenset({"ASIGNADO", "EN_PROCESO"}),
+    "ASIGNADO": frozenset({"ASIGNADO", "EN_PROCESO", "RESUELTO"}),
     "EN_PROCESO": frozenset({"EN_PROCESO", "RESUELTO"}),
     "RESUELTO": frozenset({"CERRADO", "EN_PROCESO"}),
     "CERRADO": frozenset(),

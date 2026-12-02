@@ -4,7 +4,7 @@
 - **Identificador:** PROC-07
 - **Responsable del Módulo:** **Mantenimiento / Administración**
 - **Estado:** En Especificación
-- **Versión:** 1.1
+- **Versión:** 1.2
 - **Módulos Vinculados:** PROC-06 (Proveedores), PROC-03 (Notificaciones)
 
 ---
@@ -23,7 +23,7 @@ $$\text{REGISTRADO} \longrightarrow \text{ASIGNADO} \longrightarrow \text{EN\_PR
 2. **Clasificación por Junta (CON-54):** Una cuenta `ADMIN_JUNTA` del condominio confirma o corrige la categoría y fija la prioridad (Baja, Media, Alta o Urgente). El ticket sigue `REGISTRADO` y conserva los datos declarados por el residente. La bandeja resalta y coloca primero los tickets urgentes pendientes, usando la prioridad confirmada o, mientras se revisan, la urgencia reportada.
 3. **Rechazo (CON-54):** Junta puede pasar un ticket `REGISTRADO` a `RECHAZADO` con un motivo obligatorio que el reportante puede consultar. Un rechazo es terminal en este flujo. Una revisión con versión desactualizada se rechaza. Las decisiones y sus valores previos y posteriores se guardan en auditoría en la misma transacción.
 4. **Asignación por Administración (CON-55):** El administrador evalúa la falla y asigna el ticket a un responsable interno vigente del condominio o a un proveedor externo del directorio de PROC-06. La asignación exige plazo futuro, versión vigente y una clave de idempotencia; cada confirmación guarda responsable, actor, fecha y avisos en la misma transacción.
-5. **Seguimiento y resolución (CON-56):** Junta registra en el portal diagnóstico, avances, comentarios, evidencias, repuestos y costos. Cada cambio de estado queda en el historial con fecha, actor y observación. El ticket pasa de `ASIGNADO` a `EN_PROCESO` con el primer avance y a `RESUELTO` cuando Junta registra la resolución. El proveedor no cierra el ticket. Los importes se guardan como `NUMERIC(12,2)` y se calculan con `Decimal`.
+5. **Costo único y resolución (CON-56):** Al asignar por primera vez, Junta registra repuesto/material (opcional si su importe es cero), monto del repuesto y monto de mano de obra no negativos, más una evidencia JPEG/PNG opcional de hasta 3 MiB. El servidor calcula un único total: repuesto + mano de obra, con `Decimal` y `NUMERIC(12,2)`. Reasignar conserva este costo y su evidencia. El portal no permite avances repetitivos. Se permite `ASIGNADO → RESUELTO` sin un avance intermedio; `EN_PROCESO` se conserva para reaperturas e históricos. La resolución exige descripción y admite una evidencia opcional, nunca nuevos repuestos ni importes. El proveedor no resuelve ni cierra el ticket.
 6. **Confirmación y cierre (CON-57):** El residente confirma su conformidad y califica la atención, o reabre con motivo; Junta puede cerrar con una decisión administrativa autorizada.
 
 El registro guarda la auditoría y encola un correo por cada cuenta activa con
@@ -46,12 +46,17 @@ por autor y vínculo activo.
 
 - La asignación selecciona un proveedor activo del directorio del mismo condominio.
   Backend obtiene nombre y correo del directorio, conservando las instantáneas históricas.
-- Cada actualización con monto positivo admite un reparto independiente. Registrar el
-  costo no genera deuda: Junta previsualiza y confirma con concepto público y motivo,
-  separados de comentarios y evidencias internos.
-- Por monto se elige alcance `TODOS` (departamentos activos) o `SELECCIONADOS` (lista
-  no vacía, sin duplicados, del mismo condominio), y método `EQUITATIVA` o `POR_ALICUOTA`.
-  Las alícuotas se normalizan entre los participantes.
+- Una incidencia nueva tiene un único costo inmutable. Registrarlo no genera deuda.
+  Al resolver con total positivo es obligatorio elegir `EQUITATIVA` o `POR_ALICUOTA`,
+  previsualizar y confirmar el total único. El concepto público se genera desde el
+  código del ticket, sin copiar notas, repuestos ni evidencias internos.
+- Los participantes se determinan en servidor desde el alcance del reporte: `EDIFICIO`
+  incluye solo departamentos activos de la torre de su departamento de origen;
+  `CONDOMINIO` incluye todos los activos del condominio. Las alícuotas se normalizan
+  entre estos participantes. No se permite sustituirlos por una selección manual.
+- Resolución, historial, cargos y auditorías se confirman en una única transacción.
+  Una huella obsoleta, falta de participantes o coeficientes inválidos impide todo
+  el cambio. Un total cero permite resolver sin reparto ni cargos.
 - Se calcula con Decimal: piso a centavos, remanente por mayor residuo, desempate por
   UUID ascendente. El desglose debe sumar exactamente el monto original.
 - La previsualización incluye huella de monto, participantes y coeficientes. Publicar
@@ -60,6 +65,14 @@ por autor y vínculo activo.
 - Se guardan participantes, coeficientes, importes, actor, fecha y auditoría. No se editan
   ni borran cargos publicados; futuras correcciones requieren un contrato compensatorio.
   Cambiar coeficientes o reabrir el ticket no modifica las deudas.
+- Una reapertura reutiliza el reparto publicado: volver a resolver no lo recalcula,
+  no cambia el método ni genera nuevos cargos. Cada resolución es idempotente.
+- Los costos y repartos históricos se conservan sin sumarlos automáticamente. Un
+  ticket antiguo abierto sin cargos exige regularización explícita de su costo único
+  antes de resolver. Si ya tiene repartos publicados, la resolución conserva esos
+  cargos y no crea otros; no se permite regularizarlo ni añadir más costos desde el
+  portal. Las rutas históricas de reparto quedan limitadas a costos históricos no
+  sustituidos por un costo único. El costo nuevo solo se publica al resolver.
 - El residente consulta solo cargos de sus vínculos activos, aunque no sea el reportante.
   Recibir un cargo no autoriza consultar el ticket, comentarios ni evidencias privados.
 - Puede reportar un comprobante para uno, varios o todos los cargos pendientes de UN

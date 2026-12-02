@@ -17,7 +17,10 @@ from src.modules.pagos.repository import SQLAlchemyPagosRepository
 from src.modules.usuarios.demo import id_demo
 from src.modules.usuarios.piloto import CONDOMINIO_PILOTO_ID
 from src.tests.integration.test_alta_usuarios_db import login
-from src.tests.integration.test_asignacion_incidencias_db import junta, reportar_y_asignar
+from src.tests.integration.test_asignacion_incidencias_db import (
+    junta,
+    reportar_y_asignar_historico,
+)
 from src.tests.integration.test_incidencias_db import JUNTA, RUTA, residente
 from src.tests.integration.test_seguimiento_incidencias_db import avance, foto
 from src.tests.pagos_db import did as did_piloto
@@ -39,7 +42,7 @@ def did():
 
 async def costo(client, base, headers, iid=None, version=2, monto="100.01"):
     if iid is None:
-        iid, _ = await reportar_y_asignar(client, headers)
+        iid, _ = await reportar_y_asignar_historico(client, base, headers)
     respuesta = await client.post(
         f"{RUTA}/{iid}/seguimiento",
         headers=headers,
