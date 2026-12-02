@@ -753,12 +753,12 @@ export interface AvisoAsignacion {
 }
 
 export function asignarIncidencia(
-  id: string, solicitud: SolicitudAsignacion, clave: string,
+  id: string, solicitud: FormData, clave: string,
 ): Promise<AsignacionIncidencia> {
   return recursoRequest(`/incidencias/${encodeURIComponent(id)}/asignacion`, {
     method: "POST",
     headers: { "Idempotency-Key": clave },
-    body: JSON.stringify(solicitud),
+    body: solicitud,
   });
 }
 
@@ -777,6 +777,8 @@ export interface ActualizacionIncidencia {
   publico: boolean;
   repuesto: string | null;
   monto: string | null;
+  monto_repuesto: string | null;
+  monto_mano_obra: string | null;
   estado_anterior: string | null;
   estado_nuevo: string | null;
   tiene_evidencia: boolean;
@@ -791,9 +793,31 @@ export function registrarSeguimientoIncidencia(
   });
 }
 
-export function resolverIncidencia(id: string, datos: FormData): Promise<Incidencia> {
+export function resolverIncidencia(id: string, datos: FormData, clave: string): Promise<Incidencia> {
   return recursoRequest(`/incidencias/${encodeURIComponent(id)}/resolucion`, {
-    method: "POST", body: datos,
+    method: "POST", body: datos, headers: { "Idempotency-Key": clave },
+  });
+}
+
+export interface ResumenCostoIncidencia {
+  costo: ActualizacionIncidencia | null;
+  repartos: RepartoIncidencia[];
+  requiere_regularizacion: boolean;
+}
+
+export function consultarCostoIncidencia(id: string, signal?: AbortSignal): Promise<ResumenCostoIncidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/costo-unico`, { signal, cache: "no-store" });
+}
+
+export function regularizarCostoIncidencia(id: string, datos: FormData, clave: string): Promise<Incidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/costo-unico`, {
+    method: "POST", body: datos, headers: { "Idempotency-Key": clave },
+  });
+}
+
+export function previsualizarResolucionIncidencia(id: string, metodo: ConfiguracionReparto["metodo"]): Promise<RepartoIncidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/resolucion/previsualizacion`, {
+    method: "POST", body: JSON.stringify({ metodo }),
   });
 }
 

@@ -108,8 +108,8 @@
 | `REGISTRADO` | `RECHAZAR_TICKET` | `RECHAZADO` | Motivo obligatorio y visible para el reportante (CON-54). |
 | `REGISTRADO` | `ASIGNAR_TICKET` | `ASIGNADO` | Responsable interno vigente del condominio o proveedor con contacto, y plazo futuro (CON-55). |
 | `ASIGNADO` | `REASIGNAR_TICKET` | `ASIGNADO` | Nueva asignación con nueva clave; los avisos anteriores se conservan (CON-55). |
-| `ASIGNADO` | `INICIAR_SEGUIMIENTO` | `EN_PROCESO` | Junta registra diagnóstico o avance (CON-56). |
-| `EN_PROCESO` | `RESOLVER_TICKET` | `RESUELTO` | Junta registra la resolución; el proveedor no cierra el ticket (CON-56). |
+| `ASIGNADO` | `INICIAR_SEGUIMIENTO` | `EN_PROCESO` | Solo compatibilidad de históricos sin costo único; no se presenta en el portal. |
+| `ASIGNADO` / `EN_PROCESO` | `RESOLVER_TICKET` | `RESUELTO` | Junta registra descripción, evidencia opcional y, si hay costo positivo pendiente, confirma su reparto por alícuota o partes iguales según alcance. Sin nuevos importes; resolución y cargos atómicos. |
 | `RESUELTO` | `CONFIRMAR_TICKET` | `CERRADO` | Confirmación del residente con calificación o decisión administrativa autorizada (CON-57). |
 | `RESUELTO` | `REABRIR_TICKET` | `EN_PROCESO` | Motivo obligatorio del residente (CON-57). |
 

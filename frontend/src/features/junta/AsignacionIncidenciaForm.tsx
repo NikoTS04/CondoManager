@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { useAuth } from "@/context/AuthContext";
+import { CamposCostoIncidencia } from "./CamposCostoIncidencia";
 import {
   ApiError,
   asignarIncidencia,
@@ -78,24 +79,16 @@ export function AsignacionIncidenciaForm({ incidencia, onAsignada }: Props) {
       setError("El plazo debe ser una fecha futura.");
       return;
     }
-    const nota = String(datos.get("nota") ?? "").trim();
-    const solicitud =
-      tipo === "INTERNO"
-        ? {
-            version: incidencia.version,
-            responsable_usuario_id: String(datos.get("responsable") ?? ""),
-            plazo: plazo.toISOString(),
-            ...(nota ? { nota } : {}),
-          }
-        : {
-            version: incidencia.version,
-            responsable_proveedor_id: proveedorId,
-            plazo: plazo.toISOString(),
-            ...(nota ? { nota } : {}),
-          };
+    datos.set("version", String(incidencia.version));
+    datos.set("plazo", plazo.toISOString());
+    datos.set(tipo === "INTERNO" ? "responsable_usuario_id" : "responsable_proveedor_id",
+      tipo === "INTERNO" ? String(datos.get("responsable") ?? "") : proveedorId);
+    datos.delete("responsable");
+    const evidencia = datos.get("evidencia");
+    if (evidencia instanceof File && evidencia.size === 0) datos.delete("evidencia");
     setOcupada(true);
     try {
-      onAsignada(await asignarIncidencia(incidencia.id, solicitud, clave.current));
+      onAsignada(await asignarIncidencia(incidencia.id, datos, clave.current));
     } catch (causa) {
       setError(causa instanceof ApiError ? causa.message : "No pudimos guardar la asignación.");
     } finally {
@@ -106,8 +99,10 @@ export function AsignacionIncidenciaForm({ incidencia, onAsignada }: Props) {
   return (
     <Card>
       <CardHeader
-        title="Asignar responsable"
-        description="Registra quién atenderá el ticket y el plazo de atención."
+        title={incidencia.estado === "REGISTRADO" ? "Asignar responsable y costo" : "Cambiar responsable"}
+        description={incidencia.estado === "REGISTRADO"
+          ? "Registra el costo una sola vez: repuesto y mano de obra."
+          : "El costo y su evidencia se conservan al cambiar de responsable."}
       />
       <CardBody>
         {error && <Alert tone="danger">{error}</Alert>}
@@ -157,6 +152,7 @@ export function AsignacionIncidenciaForm({ incidencia, onAsignada }: Props) {
           <Field label="Nota interna">
             <Textarea name="nota" maxLength={500} rows={2} />
           </Field>
+          {incidencia.estado === "REGISTRADO" && <CamposCostoIncidencia />}
           <Button type="submit" loading={ocupada} loadingText="Guardando…"
             disabled={tipo === "PROVEEDOR" && !proveedorId}>
             Confirmar asignación

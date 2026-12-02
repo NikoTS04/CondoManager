@@ -3,10 +3,10 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from src.core.models_audit import AuditoriaLogORM
-from src.modules.incidencias.models import AsignacionIncidencia, Incidencia
+from src.modules.incidencias.models import ActualizacionIncidencia, AsignacionIncidencia, Incidencia
 from src.modules.notificaciones.avisos_contrato import (
     AVISO_ASIGNACION_PROVEEDOR,
     AVISO_ASIGNACION_RESIDENTE,
@@ -46,7 +46,7 @@ async def proveedor_directorio(base, id, email="contacto@proveedor.test", cid=CO
 
 def asignacion_body(*, responsable=None, proveedor=None, version=1, **cambios):
     plazo = (datetime.now(UTC) + timedelta(days=3)).isoformat()
-    datos = {"version": version, "plazo": plazo}
+    datos = {"version": version, "plazo": plazo, "monto_repuesto": "0.00", "monto_mano_obra": "0.00"}
     if responsable is not None:
         datos["responsable_usuario_id"] = str(responsable)
     if proveedor is not None:
@@ -70,6 +70,17 @@ async def reportar_y_asignar(client, junta_headers, *, proveedor=None):
     )
     assert respuesta.status_code == 201, respuesta.text
     return iid, respuesta.json()
+
+
+async def reportar_y_asignar_historico(client, base, headers):
+    """Representa un ticket asignado antes de 0037, sin inventarle un desglose."""
+    iid, datos = await reportar_y_asignar(client, headers)
+    async with base.sessions() as db, db.begin():
+        await db.execute(delete(ActualizacionIncidencia).where(
+            ActualizacionIncidencia.incidencia_id == UUID(iid),
+            ActualizacionIncidencia.monto_repuesto.is_not(None),
+        ))
+    return iid, datos
 
 
 async def test_asignacion_persiste_estado_auditoria_y_aviso(api_usuarios):

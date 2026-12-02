@@ -76,13 +76,18 @@ compartida está en `src/modules/incidencias/estados.py` y se documenta en
   asignación original y no duplica avisos; otra clave crea una asignación nueva
   y conserva las anteriores. La transición y sus avisos se guardan en la misma
   transacción, con el evento de asignación como `evento_id` de la cola.
-- **Seguimiento (CON-56).** Solo Junta registra avances, evidencias, repuestos
-  y costos, y hace pasar el ticket a `EN_PROCESO` y luego a `RESUELTO`. El
-  proveedor nunca cierra el ticket. Cada cambio de estado conserva fecha, actor
-  y observación en el historial. Los importes se guardan en columnas
-  `NUMERIC(12,2)` y se calculan con `Decimal`/`redondear_moneda`, nunca `float`.
-  Costos y sustentos son visibles para Junta y Auditor del condominio; el
-  residente ve el estado y solo las actualizaciones marcadas como públicas.
+- **Costo único y resolución (CON-56).** La primera asignación registra un único
+  costo con repuesto, monto del repuesto, mano de obra y una evidencia opcional.
+  El total es su suma exacta (`Decimal`, `NUMERIC(12,2)`). Reasignar no lo modifica.
+  El portal elimina avances repetitivos. Junta resuelve desde `ASIGNADO` o
+  `EN_PROCESO` con descripción y una evidencia opcional, sin importes nuevos.
+  Con total positivo elige reparto por alícuota o partes iguales, previsualiza
+  los departamentos activos según torre/condominio y confirma resolución y cargos
+  atómicamente. Total cero no genera cargos. Reabrir no permite volver a cobrar.
+  Los históricos sin cargos requieren confirmar explícitamente un costo único;
+  aquellos con cargos publicados conservan sus repartos sin nuevos cobros.
+  Costos y sustentos siguen siendo privados para Junta y Auditor. El residente
+  ve solo actualizaciones públicas y los cargos de sus propias unidades.
 - **Cierre y reapertura (CON-57).** El residente con vínculo activo confirma la
   solución con calificación y el ticket pasa a `CERRADO`; si no está conforme,
   lo reabre a `EN_PROCESO` con motivo obligatorio. Junta puede cerrar con una

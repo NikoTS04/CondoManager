@@ -17,6 +17,54 @@ from pydantic import (
 
 from src.modules.incidencias.categorias import CategoriaReporte
 
+MontoIncidencia = Annotated[
+    condecimal(ge=Decimal("0.00"), max_digits=12, decimal_places=2),
+    Field(description="Importe decimal de repuestos o servicios; nunca float."),
+]
+
+
+def rechazar_float(valor):
+    if isinstance(valor, (float, bool)):
+        raise ValueError("El importe debe ser Decimal o cadena; nunca float.")
+    return valor
+
+
+class CostoUnico(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    repuesto: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
+    monto_repuesto: MontoIncidencia | None = None
+    monto_mano_obra: MontoIncidencia | None = None
+    evidencia: UploadFile | None = Field(default=None, exclude=True)
+
+    _validar_importes = field_validator(
+        "monto_repuesto", "monto_mano_obra", mode="before"
+    )(rechazar_float)
+
+    @model_validator(mode="after")
+    def validar_costo(self):
+        if (self.monto_repuesto is None) != (self.monto_mano_obra is None):
+            raise ValueError("Indica monto del repuesto y monto de mano de obra.")
+        if self.monto_repuesto is not None:
+            if self.monto_repuesto > 0 and not self.repuesto:
+                raise ValueError("Describe el repuesto o material utilizado.")
+            if self.monto_repuesto + self.monto_mano_obra > Decimal("9999999999.99"):
+                raise ValueError("El total excede el importe permitido.")
+        if self.repuesto and "\x00" in self.repuesto:
+            raise ValueError("El repuesto no es válido.")
+        return self
+
+
+class RegularizarCosto(CostoUnico):
+    version: Annotated[int, Field(ge=1, strict=True)]
+    monto_repuesto: MontoIncidencia
+    monto_mano_obra: MontoIncidencia
+
+
+class PrevisualizarResolucion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    metodo: Literal["EQUITATIVA", "POR_ALICUOTA"]
+
 
 class Urgencia(StrEnum):
     BAJA = "BAJA"
@@ -139,7 +187,7 @@ RevisarIncidencia = Annotated[
 ]
 
 
-class AsignarIncidencia(BaseModel):
+class AsignarIncidencia(CostoUnico):
     model_config = ConfigDict(extra="forbid")
 
     version: Annotated[int, Field(ge=1, strict=True)]
@@ -209,18 +257,6 @@ class BandejaAvisosDTO(BaseModel):
     hay_mas: bool
 
 
-MontoIncidencia = Annotated[
-    condecimal(ge=Decimal("0.00"), max_digits=12, decimal_places=2),
-    Field(description="Importe decimal de repuestos o servicios; nunca float."),
-]
-
-
-def rechazar_float(valor):
-    if isinstance(valor, (float, bool)):
-        raise ValueError("El importe debe ser Decimal o cadena; nunca float.")
-    return valor
-
-
 class RegistrarSeguimiento(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -243,10 +279,9 @@ class RegistrarResolucion(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
     ]
     publico: bool = True
-    repuesto: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
-    monto: MontoIncidencia | None = None
-
-    _validar_monto = field_validator("monto", mode="before")(rechazar_float)
+    metodo: Literal["EQUITATIVA", "POR_ALICUOTA"] | None = None
+    huella: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")] | None = None
+    evidencia: UploadFile | None = Field(default=None, exclude=True)
 
 
 MotivoCierre = Annotated[
@@ -289,6 +324,8 @@ class ActualizacionDTO(BaseModel):
     publico: bool
     repuesto: str | None
     monto: Decimal | None
+    monto_repuesto: Decimal | None = None
+    monto_mano_obra: Decimal | None = None
     estado_anterior: str | None
     estado_nuevo: str | None
     tiene_evidencia: bool
