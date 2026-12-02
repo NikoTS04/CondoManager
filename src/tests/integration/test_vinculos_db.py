@@ -83,7 +83,7 @@ def solicitud_pago(did):
     return {
         "departamento_id": did,
         "banco": "YAPE",
-        "numero_operacion": "CON05-" + uuid4().hex,
+        "numero_operacion": f"{uuid4().int % 100000000:08d}",
         "fecha_operacion": datetime.now(UTC).date().isoformat(),
         "monto": "25.50",
     }
@@ -121,6 +121,8 @@ async def test_relaciones_mixtas_portal_real_y_operaciones_autorizadas(caso):
     )
     did = caso["unidades"][1]
     from src.tests.integration.test_pagos_db import imagen
+    from src.tests.pagos_db import cuota_pagable
+    await cuota_pagable(base, did, "25.50")
 
     assert (
         await client.post(

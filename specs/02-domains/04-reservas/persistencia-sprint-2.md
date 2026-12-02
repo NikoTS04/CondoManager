@@ -41,9 +41,9 @@ CON-42/70. El rediseño visual no forma parte de esta entrega.
 - Cancelación repetida devuelve fecha/resultado originales sin otro evento.
   La frontera voluntaria es `inicio - ahora >= 24 horas`; es_admin del cliente
   no concede permisos. Sin un cobro efectivo asociado el ajuste es NO_APLICA,
-  monto 0.00: una tarifa no demuestra un pago. El prototipo no registra cobros
-  de reservas; incorporar ese productor exige integrar la compensación antes
-  de habilitarlo.
+  monto 0.00: una tarifa no demuestra un pago. El incremento de 02/12/2026
+  incorpora el productor al aprobar pagos dirigidos a reservas y reutiliza el
+  ajuste PENDIENTE por cobro reembolsable, sin acreditar devolución externa.
 
 ## Notificaciones y recuperación
 

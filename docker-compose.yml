@@ -50,6 +50,7 @@ services:
       - ACTIVACION_WEB_URL=${ACTIVACION_WEB_URL:-http://localhost:3000/activar}
       - IDENTITY_DELIVERY_KEY=${IDENTITY_DELIVERY_KEY:-}
       - DEMO_MODE=${DEMO_MODE:-false}
+      - PAGO_LONGITUDES_OPERACION=${PAGO_LONGITUDES_OPERACION:-}
     ports:
       - "8000:8000"
     volumes:
@@ -140,6 +141,8 @@ services:
     environment:
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
       - NEXT_PUBLIC_DEMO_MODE=${NEXT_PUBLIC_DEMO_MODE:-false}
+      # Proxy /api/v1 del App Router: dentro de la red apunta al servicio backend.
+      - APP_URL=${APP_URL:-http://backend:8000}
     ports:
       - "3000:3000"
     depends_on:

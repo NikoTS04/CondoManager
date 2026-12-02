@@ -80,7 +80,7 @@ async def reportar(client, headers, dia=10, monto="100.00"):
         data={
             "departamento_id": str(did()),
             "banco": "BCP",
-            "numero_operacion": uuid4().hex,
+            "numero_operacion": f"{uuid4().int % 1000000:06d}",
             "fecha_operacion": date(2026, 10, dia).isoformat(),
             "monto": monto,
         },
@@ -246,10 +246,11 @@ async def test_fallo_auditoria_revierte_pago_devengos_y_outbox(diaria, monkeypat
 async def test_aprobaciones_y_worker_concurrentes_no_duplican(diaria):
     client, base, cuota_id = diaria
     residente, junta = await login(client), await login(client, "admin", "Admin123!")
-    a = await reportar(client, residente, 10, "100.00")
     b = await reportar(client, residente, 12, "50.00")
+    await aprobar(client, junta, b)
+    a = await reportar(client, residente, 10, "100.00")
     await asyncio.gather(
-        aprobar(client, junta, b),
+        aprobar(client, junta, a),
         aprobar(client, junta, a),
         evaluar_moras_diarias(base.sessions, HOY, AHORA),
     )
@@ -332,7 +333,8 @@ async def test_nuevo_reporte_no_prolonga_pausa_del_pendiente_antiguo(diaria):
     client, base, _ = diaria
     residente = await login(client)
     viejo = await reportar(client, residente)
-    fresco = await reportar(client, residente)
+    from src.tests.pagos_db import reporte_historico
+    fresco = await reporte_historico(base, residente)
     async with base.sessions() as db, db.begin():
         (await db.get(ComprobantePago, UUID(viejo))).creado_en = AHORA - timedelta(hours=25)
         (await db.get(ComprobantePago, UUID(fresco))).creado_en = AHORA - timedelta(hours=1)

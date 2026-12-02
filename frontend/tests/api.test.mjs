@@ -93,6 +93,62 @@ test("reparto conserva huella y clave; pago transmite destinos multipart separad
   assert.equal(solicitudes[3].init.headers["Content-Type"], undefined);
 });
 
+test("reservas y pasarela usan consultas privadas, JSON decimal y la misma operación al reintentar", async (t) => {
+  const solicitudes = [];
+  const mock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    solicitudes.push({ url: apiURL(url), init });
+    return new Response(JSON.stringify({ codigo: "VOUCHER_EN_EVALUACION" }));
+  });
+  const controller = new AbortController();
+  await api.listarReservasPendientes("unidad & 1", controller.signal);
+  assert.equal(solicitudes[0].url.pathname, "/api/v1/pagos/reservas-pendientes");
+  assert.equal(solicitudes[0].url.searchParams.get("departamento_id"), "unidad & 1");
+  assert.equal(solicitudes[0].init.cache, "no-store");
+  assert.equal(solicitudes[0].init.signal, controller.signal);
+  const payload = { departamento_id: "d1", banco: "PLIN", numero_operacion: "SIM-estable",
+    monto: "50.01", fecha_operacion: "2026-12-02", reserva_ids: ["r1", "r2"] };
+  assert.equal((await api.reportarPagoSimulado(payload)).duplicado, true);
+  await api.reportarPagoSimulado(payload);
+  assert.equal(solicitudes[1].url.pathname, "/api/v1/pagos/pasarela-simulada");
+  assert.equal(solicitudes[1].init.body, solicitudes[2].init.body);
+  assert.deepEqual(JSON.parse(solicitudes[1].init.body), payload);
+  assert.equal(solicitudes[1].init.headers["Content-Type"], "application/json");
+  mock.mock.mockImplementation(async () => new Response(JSON.stringify({ error_code: "RESERVA_NO_PAGABLE", mensaje: "Actualiza tus reservas" }), { status: 409 }));
+  const fallo = await api.reportarPagoSimulado(payload);
+  assert.equal(fallo.ok, false);
+  assert.equal(fallo.errorCode, "RESERVA_NO_PAGABLE");
+  mock.mock.mockImplementation(async () => { throw new TypeError("Respuesta perdida"); });
+  assert.equal((await api.reportarPagoSimulado(payload)).ok, false);
+});
+
+test("checkout separa la clave durable del número bancario y propaga cobertura e incertidumbre", async (t) => {
+  const solicitudes = [];
+  const mock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    solicitudes.push({ url: apiURL(url), init });
+    return new Response(JSON.stringify({ comprobante_id: "pago", numero_operacion: "00000001", estado: "EN_REVISION", codigo: "VOUCHER_EN_EVALUACION" }));
+  });
+  const controller = new AbortController();
+  await api.consultarCoberturasPago("unidad & 1", controller.signal);
+  await api.listarCanalesPago(controller.signal);
+  assert.equal(solicitudes[0].url.searchParams.get("departamento_id"), "unidad & 1");
+  assert.equal(solicitudes[0].init.cache, "no-store");
+  assert.equal(solicitudes[0].init.signal, controller.signal);
+  assert.equal(solicitudes[1].url.pathname, "/api/v1/pagos/canales");
+  const body = { departamento_id: "unidad", banco: "YAPE", fecha_operacion: "2026-12-02", monto: "25.00", reserva_ids: ["r1"] };
+  const res = await api.pagarEnLinea(body, "clave-estable");
+  await api.pagarEnLinea(body, "clave-estable");
+  assert.equal(solicitudes[2].init.headers["Idempotency-Key"], "clave-estable");
+  assert.equal(solicitudes[2].init.body, solicitudes[3].init.body);
+  assert.equal(res.numeroOperacion, "00000001");
+  assert.equal(res.comprobanteId, "pago");
+  assert.equal(res.duplicado, true);
+  assert.ok(!("numero_operacion" in JSON.parse(solicitudes[2].init.body)));
+  mock.mock.mockImplementation(async () => new Response(JSON.stringify({ error_code: "PAGO_PENDIENTE_REVISION", mensaje: "Esperando aprobación de Junta" }), { status: 409 }));
+  assert.equal((await api.pagarEnLinea(body, "clave-estable")).errorCode, "PAGO_PENDIENTE_REVISION");
+  mock.mock.mockImplementation(async () => { throw new TypeError("Respuesta perdida"); });
+  assert.equal((await api.pagarEnLinea(body, "clave-estable")).incierto, true);
+});
+
 test("correo completo mantiene contexto, confirmación estable y resolución explícita", async (t) => {
   const solicitudes = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {

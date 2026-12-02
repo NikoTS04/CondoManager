@@ -7,6 +7,8 @@ export interface ObligacionPago {
   concepto: string;
   detalle: string;
   importe: string;
+  bloqueado?: boolean;
+  estadoPago?: string;
 }
 
 export function SeleccionPago({ items, seleccion, onChange, moneda, completo, onModoChange }: {
@@ -29,10 +31,11 @@ export function SeleccionPago({ items, seleccion, onChange, moneda, completo, on
     <ul className="max-h-72 overflow-y-auto divide-y divide-line rounded-lg border border-line" aria-label="Obligaciones a pagar">
       {items.map((item) => <li key={item.id}>
         <label className="flex cursor-pointer items-start gap-3 p-3 text-sm">
-          <input type="checkbox" className="mt-1" checked={seleccion.includes(item.id)}
+          <input type="checkbox" className="mt-1" checked={seleccion.includes(item.id)} disabled={item.bloqueado}
             onChange={(e) => onChange(e.target.checked ? [...seleccion, item.id] : seleccion.filter((id) => id !== item.id))} />
           <span className="min-w-0 flex-1 break-words"><span className="font-medium">{item.concepto}</span>
             <span className="mt-1 block text-xs text-muted">{item.detalle}</span>
+            {item.estadoPago && <span className="mt-1 block text-xs font-semibold text-brand-700">{item.estadoPago}</span>}
           </span>
           <span className="shrink-0 font-semibold tabular-nums">{formatMoney(item.importe, moneda)}</span>
         </label>

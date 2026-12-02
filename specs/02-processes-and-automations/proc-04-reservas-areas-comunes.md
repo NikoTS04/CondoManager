@@ -140,3 +140,25 @@ en auditoría. No se borra el bloqueo al levantarlo. Se usan locks de condominio
 y área compartidos con creación de reservas. Si hay reservas confirmadas afectadas
 se rechaza con 409: no se cancelan ni devuelven importes automáticamente.
 La reprogramación y aviso a afectados sigue pendiente del flujo/proveedor.
+
+## Cobro de reservas desde Pagos — 02/12/2026
+
+Corrección de experiencia/cobertura: confirmar limpia área, fecha y horas del
+formulario sin reiniciar la unidad. Un comprobante EN_REVISION/OBSERVADO bloquea
+otro reporte para esas reservas en todos los canales; errores conservan datos.
+Ver [contrato vigente](../05-api/pagos-proteccion-y-checkout.md).
+
+La tarifa fotografiada al reservar aparece en Pagos como obligación de la unidad.
+Áreas gratuitas no generan cobro. Una reserva CONFIRMADA o COMPLETADA puede
+pagarse mediante reporte manual o pasarela simulada, siempre con aprobación Junta.
+El productor financiero crea `CobroReserva` solo al aprobar, con monto íntegro de
+la tarifa, `monto_compensado=0.00` y `reembolsable=true`. Un comprobante puede
+cancelar varias reservas, pero cada reserva tiene como máximo un cobro.
+
+Se conserva el lock financiero condominio → departamento antes de bloquear
+reservas ordenadas por UUID; cancelación y aprobación se serializan con ese lock.
+Una reserva cancelada antes de aprobar ya no admite cobro. Cancelar una reserva
+pagada usa el ajuste existente: PENDIENTE por monto menos compensado, sin
+transferencia ni devolución ficticia. Solo un asiento compensatorio confirmado
+puede declarar APLICADO. Cancelar sin cobro devuelve NO_APLICA.
+Las tarifas pendientes no participan en la deuda vencida que bloquea reservas.

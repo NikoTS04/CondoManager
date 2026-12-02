@@ -591,6 +591,16 @@ para tratar `409 LOTE_YA_EMITIDO` como estado a consultar, no como nuevo intento
 
 ### 2.4 Pagos — Anderson / CON-22 y CON-70; Brandon / CON-23
 
+Corrección 0039: [checkout, catálogo y cobertura](pagos-proteccion-y-checkout.md).
+Añade GET /pagos/canales, GET /pagos/coberturas y POST /pagos/en-linea con
+Idempotency-Key. Las guardas de cobertura son compartidas por todas las rutas.
+
+Incremento 02/12/2026: [pasarela simulada y pago de reservas](pasarela-simulada-y-reservas.md).
+`POST /pagos/pasarela-simulada` JSON genera plantilla privada EN_REVISION;
+`GET /pagos/reservas-pendientes` consulta tarifas sin cobro de la unidad autorizada.
+`reserva_ids` se añade a reporte manual; Comprobante expone origen y reservas.
+La aprobación crea CobroReserva atómico y la cancelación conserva ajuste PENDIENTE.
+
 Contrato completo, estados y errores: [pagos del Sprint 2](sprint-2-contratos.md#5-pagos--anderson-y-brandon-persistencia-con-70). Esquemas y campos obligatorios: [sprint-2.schemas.yaml](../03-contracts/openapi/sprint-2.schemas.yaml).
 
 | Operación | Entrada / resultado |

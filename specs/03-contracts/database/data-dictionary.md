@@ -285,6 +285,18 @@ el orden condominio → departamento → cuota para mantener lineal la cadena au
 ---
 
 ## 5. Tabla: `comprobantes_pago`
+
+0039 incorpora bloqueos_pago (cobertura activa con unicidad parcial por destino),
+operaciones_pago (identidad bancaria sin monto) y solicitudes_pago_en_linea
+(clave UUID, huella, actor y comprobante). Referencia:
+[contrato 0039](../../05-api/pagos-proteccion-y-checkout.md).
+
+Incremento 0038: `origen TEXT NOT NULL DEFAULT 'REPORTE_MANUAL'` con CHECK
+REPORTE_MANUAL/PASARELA_SIMULADA; `reserva_ids JSONB NOT NULL DEFAULT '[]'`
+array de UUID únicos, excluyente con cargos_incidencia_ids. CobroReserva mantiene
+PK reserva_id y permite varios cobros por comprobante mediante índice no único
+comprobante_id. El productor valida suma de tarifas igual al comprobante; la
+cancelación usa monto menos monto_compensado sin acreditar devolución externa.
 Almacena los reportes de vouchers subidos por los residentes (Tarqui - PROC-02).
 
 | Columna | Tipo de Dato | Nulo | Default | Restricciones / Checks | Descripción |

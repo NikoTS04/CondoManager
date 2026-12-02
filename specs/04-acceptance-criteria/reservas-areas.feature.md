@@ -112,3 +112,9 @@ Escenario: Esquema incompleto no equivale a disponibilidad
 - **Dado** un cierre inmediato, **cuando** Junta lo confirma, **entonces** el
   servidor fija el inicio efectivo y distingue las reservas en curso. Auditor y
   usuarios de otro condominio no pueden consultar la vista previa ni confirmar.
+# Cobros desde Pagos — incremento 02/12/2026
+
+Los escenarios de cobro aprobado y cancelación pagada se detallan en
+[pasarela simulada y reservas](pasarela-simulada-y-reservas.feature.md).
+Tarifas pendientes no bloquean nuevas reservas; cancelar pagada deja ajuste
+PENDIENTE sin transferencia externa y repetir no duplica ajustes.

@@ -188,3 +188,38 @@ modifica obligaciones. No hay reemplazo HTTP en esta entrega: el worker de pagos
 mantiene el motor diario SQL, su recuperación inicial y ejecución 00:05 Lima.
 Una eventual ejecución manual debe reutilizar ese motor bajo contrato propio;
 no puede llamar al motor histórico con listas vacías y declarar éxito.
+
+## Pasarela simulada y pagos de reservas — 02/12/2026
+
+Corrección posterior del mismo incremento: prevalece el
+[contrato de checkout y cobertura](../05-api/pagos-proteccion-y-checkout.md).
+La UI muestra Pagar en línea en modal, los nuevos comprobantes dicen Solicitud
+de pago y los reportes activos bloquean cobertura entre métodos y canales.
+Mantenimiento bloquea el grupo de la unidad; incidencias/reservas cada destino.
+Nuevos reportes manuales validan longitudes del catálogo y conservan ceros.
+Checkout separa Idempotency-Key UUID de la operación numérica generada.
+
+Se ofrecen dos métodos: reporte manual con voucher privado y pasarela simulada
+con plantilla PNG generada por servidor para todos los usuarios. Ambos requieren
+revisión de Junta. `origen=PASARELA_SIMULADA` identifica permanentemente la
+simulación; la imagen lleva la marca SIMULADO y no acredita operación bancaria.
+Canales: YAPE, PLIN, BCP, INTERBANK, BBVA y SCOTIABANK.
+
+El simulador recibe una operación `SIM-<UUID>` estable durante reintentos; el
+reporte manual reserva ese prefijo para evitar reutilizar operaciones simuladas.
+La deduplicación existente incluye origen y destinos en su comprobación de
+equivalencia, conservando el hash histórico. Ningún reporte reduce saldos.
+
+Cada comprobante cubre cuotas (sin destinos explícitos), cargos de incidencias
+o reservas, sin mezclar grupos ni monedas. `reserva_ids` contiene hasta 100 UUID
+únicos y ordenados de reservas CONFIRMADA o COMPLETADA de la unidad autorizada,
+con tarifa positiva, moneda del condominio y sin cobro. El monto debe coincidir
+exactamente con la suma de sus tarifas históricas. Se revalida bajo locks al
+aprobar. Una cancelación o un cobro concurrente devuelve 409 sin aplicación parcial.
+
+Aprobar crea un `CobroReserva` por reserva dentro de la misma transacción que la
+revisión, auditoría de siete campos y outbox. No aplica a cuotas, genera crédito,
+pausa mora ni altera la solvencia. Repetir la misma revisión devuelve el resultado
+persistido. Los pagos de reservas se excluyen del motor diario y del saldo de
+cuotas/incidencias del estado de cuenta; se consultan como grupo separado en Pagos.
+Ver [contrato](../05-api/pasarela-simulada-y-reservas.md).

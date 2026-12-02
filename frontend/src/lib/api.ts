@@ -186,6 +186,7 @@ export interface Reserva {
   hora_inicio: string;
   hora_fin: string;
   costo_reserva: string;
+  estado_pago?: "PENDIENTE" | "PAGADO" | "NO_APLICA";
   moneda: Moneda;
   zona_horaria: "America/Lima" | "UTC";
   estado: "CONFIRMADA" | "CANCELADA" | "SOLICITADA" | "RECHAZADA" | "COMPLETADA";
@@ -196,6 +197,8 @@ export interface ComprobantePago {
   id: string;
   departamento_id: string;
   cargos_incidencia_ids?: string[];
+  reserva_ids?: string[];
+  origen?: "REPORTE_MANUAL" | "PASARELA_SIMULADA";
   banco: string;
   numero_operacion: string;
   fecha_operacion: string;
@@ -1401,15 +1404,22 @@ export async function cancelarReserva(
   }
 }
 
-export async function reportarPago(payload: {
+export interface DatosReportePago {
   departamento_id: string;
   banco: string;
   numero_operacion: string;
   fecha_operacion: string;
   monto: string;
-  archivo_voucher: File;
   cargos_incidencia_ids?: string[];
-}): Promise<{ ok: boolean; error?: string; errorCode?: string; duplicado?: boolean }> {
+  reserva_ids?: string[];
+}
+
+export interface ResultadoReportePago {
+  ok: boolean; error?: string; errorCode?: string; duplicado?: boolean; incierto?: boolean;
+  comprobanteId?: string; numeroOperacion?: string; estado?: ComprobantePago["estado"];
+}
+
+export async function reportarPago(payload: DatosReportePago & { archivo_voucher: File }): Promise<ResultadoReportePago> {
   try {
     const form = new FormData();
     for (const [campo, valor] of Object.entries(payload)) {
@@ -1425,11 +1435,64 @@ export async function reportarPago(payload: {
     });
     const data = await response.json();
     const errorCode = obtenerCodigoError(data);
-    if (!response.ok) return { ok: false, error: obtenerMensajeError(data, "No se pudo reportar el pago."), errorCode };
+    if (!response.ok) return { ok: false, error: obtenerMensajeError(data, "No se pudo reportar el pago."), errorCode, incierto: response.status >= 500 };
+    return { ok: true, duplicado: data.codigo === "VOUCHER_EN_EVALUACION", comprobanteId: data.comprobante_id, numeroOperacion: data.numero_operacion, estado: data.estado };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "No se pudo reportar el pago.", incierto: true };
+  }
+}
+
+export interface CanalPago {
+  codigo: string; nombre: string; longitudes: number[]; patron: string; ayuda: string;
+}
+
+export interface CoberturaPago {
+  tipo: "CUOTAS" | "INCIDENCIAS" | "RESERVAS";
+  obligacion_id: string; comprobante_id: string;
+  estado: "EN_REVISION" | "OBSERVADO"; conflicto: boolean;
+}
+
+export function listarCanalesPago(signal?: AbortSignal): Promise<CanalPago[]> {
+  return recursoRequest("/pagos/canales", { signal, cache: "no-store" });
+}
+
+export function consultarCoberturasPago(departamentoId: string, signal?: AbortSignal): Promise<{ departamento_id: string; coberturas: CoberturaPago[] }> {
+  return recursoRequest(`/pagos/coberturas?${new URLSearchParams({ departamento_id: departamentoId })}`, { signal, cache: "no-store" });
+}
+
+export async function pagarEnLinea(payload: Omit<DatosReportePago, "numero_operacion">, clave: string): Promise<ResultadoReportePago> {
+  try {
+    const response = await fetchProtegido("/pagos/en-linea", {
+      method: "POST", headers: { ...getAuthHeaders(), "Idempotency-Key": clave }, body: JSON.stringify(payload),
+    });
+    const data = await response.json();
+    if (!response.ok) return { ok: false, error: obtenerMensajeError(data, "No se pudo registrar el pago."), errorCode: obtenerCodigoError(data), incierto: response.status >= 500 };
+    return { ok: true, duplicado: ["VOUCHER_EN_EVALUACION", "PAGO_YA_REGISTRADO"].includes(data.codigo), comprobanteId: data.comprobante_id, numeroOperacion: data.numero_operacion, estado: data.estado };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "No se pudo registrar el pago.", incierto: true };
+  }
+}
+
+export async function reportarPagoSimulado(payload: DatosReportePago): Promise<{ ok: boolean; error?: string; errorCode?: string; duplicado?: boolean }> {
+  try {
+    const response = await fetchProtegido("/pagos/pasarela-simulada", {
+      method: "POST", headers: getAuthHeaders(), body: JSON.stringify(payload),
+    });
+    const data = await response.json();
+    if (!response.ok) return { ok: false, error: obtenerMensajeError(data, "No se pudo registrar la simulación."), errorCode: obtenerCodigoError(data) };
     return { ok: true, duplicado: data.codigo === "VOUCHER_EN_EVALUACION" };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "No se pudo reportar el pago." };
+    return { ok: false, error: error instanceof Error ? error.message : "No se pudo registrar la simulación." };
   }
+}
+
+export interface ReservaPendientePago {
+  reserva_id: string; concepto: string; fecha_reserva: string;
+  hora_inicio: string; hora_fin: string; moneda: "PEN" | "USD"; pendiente: string;
+}
+
+export function listarReservasPendientes(departamentoId: string, signal?: AbortSignal): Promise<ReservaPendientePago[]> {
+  return recursoRequest(`/pagos/reservas-pendientes?${new URLSearchParams({ departamento_id: departamentoId })}`, { signal, cache: "no-store" });
 }
 
 export interface ConfiguracionReparto {

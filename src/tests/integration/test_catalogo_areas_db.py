@@ -156,7 +156,9 @@ async def test_desactivacion_historial_costo_instantanea_y_restauracion(caso_are
     assert respuesta.status_code == 409 and respuesta.json()["error_code"] == "AREA_INACTIVA"
     assert (
         await client.get(
-            f"/api/v1/areas/{area['id']}/disponibilidad?fecha=2026-12-01", headers=residente
+            f"/api/v1/areas/{area['id']}/disponibilidad",
+            params={"fecha": turno(base, area["id"])["fecha_reserva"]},
+            headers=residente,
         )
     ).status_code == 409
     historial = await client.get(f"/api/v1/reservas?area_id={area['id']}", headers=residente)
@@ -322,7 +324,9 @@ async def test_area_exclusiva_filtra_catalogo_y_unidad_de_reserva(caso_areas):
     }
     assert (
         await client.get(
-            f"/api/v1/areas/{area['id']}/disponibilidad?fecha=2026-12-01", headers=residente
+            f"/api/v1/areas/{area['id']}/disponibilidad",
+            params={"fecha": turno(base, area["id"])["fecha_reserva"]},
+            headers=residente,
         )
     ).status_code == 403
     assert (

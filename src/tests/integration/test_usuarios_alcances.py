@@ -57,7 +57,7 @@ def solicitud_pago(numero="102"):
     return {
         "departamento_id": unidad(numero),
         "banco": "YAPE",
-        "numero_operacion": "OP-" + uuid4().hex,
+        "numero_operacion": f"{uuid4().int % 100000000:08d}",
         "fecha_operacion": "2026-10-15",
         "monto": "150.00",
     }

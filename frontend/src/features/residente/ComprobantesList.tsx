@@ -96,6 +96,7 @@ export function ComprobantesList({
             {filtrados.map((comp) => (
               <div
                 key={comp.id}
+                id={`comprobante-${comp.id}`}
                 className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm first:pt-0 last:pb-0"
               >
                 <div className="space-y-1">

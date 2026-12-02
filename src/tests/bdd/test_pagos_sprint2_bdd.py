@@ -42,7 +42,7 @@ def cargar(flujo):
     flujo["body"] = {
         "departamento_id": str(did()),
         "banco": "BCP",
-        "numero_operacion": "BDD-12345",
+        "numero_operacion": "012345",
         "fecha_operacion": "2026-10-15",
         "monto": "170.00",
     }
