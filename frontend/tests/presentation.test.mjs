@@ -33,6 +33,8 @@ const { AsistenteEmision } = loadComponent("features/junta/AsistenteEmision");
 const { calcularCuotaNormalizada } = loadComponent("features/junta/calculos");
 const { ResultadoPago } = loadComponent("components/domain/ResultadoPago");
 const { ConciliacionSection } = loadComponent("features/junta/ConciliacionSection");
+const { ListaAgendaAmbientes } = loadComponent("features/residente/AgendaAmbientes");
+const { buscarConflictoHorario } = loadComponent("features/residente/ReservarAreaForm");
 const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
 
 test("selección de pago muestra obligaciones completas y los avisos generales identifican alcance", () => {
@@ -251,4 +253,53 @@ test("solo el rol global ve el panel de salud", () => {
   assert.doesNotMatch(junta, /Estado de componentes/);
   assert.match(junta, /Alertas/);
   assert.equal(formatDuracion(null), "—");
+});
+
+test("la agenda compartida muestra reservas de todos los inquilinos y detecta cruces de horario", () => {
+  const html = render(ListaAgendaAmbientes, {
+    items: [
+      {
+        area_id: "a1",
+        area_nombre: "Zona de Parrilla 1",
+        fecha_reserva: "2026-12-10",
+        hora_inicio: "18:00:00",
+        hora_fin: "21:00:00",
+        tipo: "RESERVA",
+        es_propia: false,
+      },
+      {
+        area_id: "a2",
+        area_nombre: "Sala de Eventos",
+        fecha_reserva: "2026-12-11",
+        hora_inicio: "14:00:00",
+        hora_fin: "16:00:00",
+        tipo: "RESERVA",
+        es_propia: true,
+      },
+      {
+        area_id: "a1",
+        area_nombre: "Zona de Parrilla 1",
+        fecha_reserva: "2026-12-12",
+        hora_inicio: "09:00:00",
+        hora_fin: "11:00:00",
+        tipo: "BLOQUEO",
+        es_propia: false,
+      },
+    ],
+  });
+  assert.match(html, /Zona de Parrilla 1/);
+  assert.match(html, /Sala de Eventos/);
+  assert.match(html, /Reservado/);
+  assert.match(html, /Tu reserva/);
+  assert.match(html, /Mantenimiento/);
+
+  const vacia = render(ListaAgendaAmbientes, { items: [] });
+  assert.match(vacia, /Sin horarios ocupados/);
+
+  const ocupados = [{ hora_inicio: "14:00:00", hora_fin: "16:00:00" }];
+  assert.ok(buscarConflictoHorario("14:00", "16:00", ocupados));
+  assert.ok(buscarConflictoHorario("15:00", "17:00", ocupados));
+  assert.ok(buscarConflictoHorario("13:00", "14:30", ocupados));
+  assert.equal(buscarConflictoHorario("12:00", "14:00", ocupados), null);
+  assert.equal(buscarConflictoHorario("16:00", "18:00", ocupados), null);
 });

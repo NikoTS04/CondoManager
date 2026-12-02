@@ -515,3 +515,38 @@ test("un recibo ajeno, numérico o con decisión distinta no se muestra como éx
   assert.equal(r.ok, false);
   assert.equal(r.incierto, true);
 });
+
+test("fetchAgendaReservas consulta la agenda compartida sin caché y con filtros opcionales", async (t) => {
+  const solicitudes = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    solicitudes.push({ url, init });
+    return new Response(
+      JSON.stringify([
+        {
+          area_id: "area-1",
+          area_nombre: "Zona de Parrilla 1",
+          fecha_reserva: "2026-12-10",
+          hora_inicio: "18:00:00",
+          hora_fin: "21:00:00",
+          tipo: "RESERVA",
+          es_propia: false,
+        },
+      ]),
+    );
+  });
+  const data = await api.fetchAgendaReservas({
+    areaId: "area-1",
+    fechaDesde: "2026-12-10",
+    fechaHasta: "2026-12-10",
+    condominioId: "cid-1",
+  });
+  assert.equal(data.length, 1);
+  assert.equal(data[0].es_propia, false);
+  const parsed = apiURL(solicitudes[0].url);
+  assert.equal(parsed.pathname, "/api/v1/reservas/agenda");
+  assert.equal(parsed.searchParams.get("area_id"), "area-1");
+  assert.equal(parsed.searchParams.get("fecha_desde"), "2026-12-10");
+  assert.equal(parsed.searchParams.get("fecha_hasta"), "2026-12-10");
+  assert.equal(parsed.searchParams.get("condominio_id"), "cid-1");
+  assert.equal(solicitudes[0].init.cache, "no-store");
+});
