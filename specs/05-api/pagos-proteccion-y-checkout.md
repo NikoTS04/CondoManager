@@ -4,9 +4,9 @@
 
 Dos métodos visibles: **Reportar pago** y **Pagar en línea**. El segundo abre un
 diálogo accesible con resumen, canal, plantilla común, confirmación y resultado.
-Textos visibles: Solicitud de pago / En revisión; el origen técnico
-PASARELA_SIMULADA sigue en persistencia/auditoría. Las nuevas imágenes no afirman
-transferencia ni aprobación bancaria. Los archivos históricos son inmutables.
+El método manual queda `EN_REVISION` (esperando aprobación de Junta); el método en línea
+(`PASARELA_SIMULADA`) se confirma automáticamente (`APROBADO`) en la misma transacción
+atómica, aplicando el pago sin requerir revisión manual. Los archivos históricos son inmutables.
 
 Confirmar reserva limpia área, fecha y horas; no hay selección automática.
 Confirmar un reporte limpia canal, operación, fecha, archivo y selección. La
