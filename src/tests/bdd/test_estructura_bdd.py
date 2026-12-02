@@ -27,6 +27,7 @@ class RepositorioEscenario:
         self.id = uuid4()
         self.torres = []
         self.unidades = []
+        self.personas_vinculadas = {}
         self.auditorias = []
 
     async def contexto(self, cid, escritura=False):
@@ -43,6 +44,12 @@ class RepositorioEscenario:
             d
             for d in self.unidades
             if (eid is None or d.edificio_id == eid) and (activo is None or d.activo == activo)
+        ]
+
+    async def departamentos_con_personas(self, cid, eid=None, activo=None):
+        return [
+            {"departamento": d, "personas": self.personas_vinculadas.get(d.id, [])}
+            for d in await self.departamentos(cid, eid, activo)
         ]
 
     async def departamento(self, cid, did):
@@ -148,3 +155,33 @@ def estado(contexto):
         )
         == 1
     )
+
+
+@given("un departamento con personas vinculadas activas", target_fixture="contexto")
+def departamento_con_personas():
+    repo = RepositorioEscenario()
+    contexto = {
+        "repo": repo,
+        "service": EstructuraService(repo),
+        "actor": ActorEstructura("administrador", "ADMIN_JUNTA", repo.id),
+    }
+    asyncio.run(
+        contexto["service"].crear_edificio(
+            repo.id, CrearEdificioRequest(nombre_bloque="Norte", total_pisos=2), contexto["actor"]
+        )
+    )
+    departamento = registrar(contexto)
+    repo.personas_vinculadas[departamento.id] = ["Gerardo Ramos", "Ana Perez"]
+    return contexto
+
+
+@when("un administrador consulta los departamentos del condominio")
+def consultar_departamentos(contexto):
+    contexto["listado"] = asyncio.run(
+        contexto["service"].listar_departamentos(contexto["repo"].id, contexto["actor"])
+    )
+
+
+@then("cada departamento incluye los nombres de sus personas vinculadas activas")
+def nombres_vinculados(contexto):
+    assert contexto["listado"][0].personas_vinculadas == ["Gerardo Ramos", "Ana Perez"]
