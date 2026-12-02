@@ -75,6 +75,10 @@ class DepartamentoResponse(BaseModel):
         return f"{valor:.2f}"
 
 
+class DepartamentoListadoResponse(DepartamentoResponse):
+    personas_vinculadas: list[str] = Field(default_factory=list)
+
+
 class FilaImportacion(BaseModel):
     fila: int
     numero: str = ""

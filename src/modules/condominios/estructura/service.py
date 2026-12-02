@@ -15,6 +15,7 @@ from src.modules.condominios.estructura.repository import EstructuraRepository
 from src.modules.condominios.estructura.schemas import (
     CrearDepartamentoRequest,
     CrearEdificioRequest,
+    DepartamentoListadoResponse,
     DepartamentoResponse,
     EdificioResponse,
     ImportacionResponse,
@@ -54,7 +55,13 @@ class EstructuraService:
         await self.autorizar(condominio_id, actor)
         if edificio_id is not None:
             await self._edificio(condominio_id, edificio_id)
-        return await self.repo.departamentos(condominio_id, edificio_id, activo)
+        filas = await self.repo.departamentos_con_personas(condominio_id, edificio_id, activo)
+        return [
+            DepartamentoListadoResponse.model_validate(fila["departamento"]).model_copy(
+                update={"personas_vinculadas": fila["personas"]}
+            )
+            for fila in filas
+        ]
 
     async def _edificio(self, condominio_id, edificio_id):
         edificio = await self.repo.edificio(condominio_id, edificio_id)

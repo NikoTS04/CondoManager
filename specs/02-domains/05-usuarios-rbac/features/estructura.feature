@@ -20,3 +20,8 @@ Característica: Registro persistente de edificios y departamentos
     Dado un administrador con dos edificios en su condominio
     Cuando registra y desactiva un departamento
     Entonces conserva su UUID y registra un único cambio de estado
+
+  Escenario: Consulta de mora identifica a las personas vinculadas
+    Dado un departamento con personas vinculadas activas
+    Cuando un administrador consulta los departamentos del condominio
+    Entonces cada departamento incluye los nombres de sus personas vinculadas activas
