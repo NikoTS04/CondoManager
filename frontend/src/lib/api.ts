@@ -2192,3 +2192,114 @@ export function listarAlertasMonitoreo(
   if (condominioId) q.set("condominio_id", condominioId);
   return recursoRequest(`/monitoreo/alertas?${q}`);
 }
+
+// REP-03 / REP-04: cierre mensual y balance PDF.
+export type EstadoCierreMensual = "EN_REVISION" | "CERRADO";
+
+export interface DiferenciaCierreMensual {
+  codigo: string;
+  mensaje: string;
+  referencia: string | null;
+}
+
+export interface CierreMensualResumen {
+  id: string;
+  condominio_id: string;
+  periodo: string;
+  estado: EstadoCierreMensual;
+  moneda: "PEN" | "USD";
+  total_ingresos: string;
+  total_egresos: string;
+  total_cuentas_por_cobrar: string;
+  saldo_caja: string;
+  diferencias: DiferenciaCierreMensual[];
+  ejecutado_por: string;
+  ejecutado_en: string;
+  cerrado_en: string | null;
+  hash_contenido: string;
+}
+
+export interface ContenidoCierreMensual {
+  moneda: "PEN" | "USD";
+  condominio: { id: string; nombre: string; moneda: "PEN" | "USD" };
+  periodo: string;
+  fecha_inicio: string;
+  fecha_corte: string;
+  generado_en: string;
+  resumen: {
+    ingresos: string;
+    egresos: string;
+    flujo_neto: string;
+    saldo_caja: string;
+    cuentas_por_cobrar: string;
+  };
+  recaudacion: {
+    emitido: string;
+    cobrado: string;
+    pendiente: string;
+    unidades_al_dia: number;
+    unidades_deudoras: number;
+    detalle_unidades: { unidad: string; estado: "AL_DIA" | "DEUDORA"; deuda: string }[];
+  };
+  ingresos: {
+    total: string;
+    detalle: { comprobante_id: string; unidad: string; fecha: string; monto: string; origen: string }[];
+  };
+  egresos: {
+    total: string;
+    detalle: { pago_id: string; proveedor: string; concepto: string; fecha: string; monto: string; referencia: string }[];
+    reversos: { reverso_id: string; pago_id: string; proveedor: string; concepto: string; fecha: string; monto: string }[];
+  };
+  caja: {
+    total: string;
+    cuentas: { cuenta_id: string; referencia: string; moneda: string; saldo: string }[];
+  };
+  cuentas_por_cobrar: {
+    total: string;
+    por_antiguedad: Record<string, string>;
+    detalle: { unidad: string; periodo: string; fecha_vencimiento: string; monto: string; antiguedad: string }[];
+  };
+  diferencias: DiferenciaCierreMensual[];
+}
+
+export interface CierreMensualDetalle extends CierreMensualResumen {
+  contenido: ContenidoCierreMensual;
+}
+
+export function listarCierresMensuales(cid: string, offset = 0, limit = 25, signal?: AbortSignal) {
+  const query = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+  return recursoRequest<{ items: CierreMensualResumen[]; hay_mas: boolean }>(
+    `${rutaFinanzasJunta(cid)}/reportes/cierres?${query}`, { cache: "no-store", signal },
+  );
+}
+
+export function consultarCierreMensual(cid: string, periodo: string, signal?: AbortSignal) {
+  return recursoRequest<CierreMensualDetalle>(
+    `${rutaFinanzasJunta(cid)}/reportes/cierres/${encodeURIComponent(periodo)}`,
+    { cache: "no-store", signal },
+  );
+}
+
+export function ejecutarCierreMensual(cid: string, periodo: string) {
+  return recursoRequest<CierreMensualDetalle>(`${rutaFinanzasJunta(cid)}/reportes/cierres`, {
+    method: "POST", body: JSON.stringify({ periodo }),
+  });
+}
+
+export async function descargarBalanceMensual(cid: string, periodo: string): Promise<void> {
+  const response = await fetchProtegido(
+    `${rutaFinanzasJunta(cid)}/reportes/cierres/${encodeURIComponent(periodo)}/balance.pdf`,
+    { headers: getAuthHeaders() },
+  );
+  if (!response.ok) {
+    throw new Error(obtenerMensajeError(await response.json(), "No se pudo generar el balance."));
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = `Balance_Mensual_${periodo}.pdf`;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

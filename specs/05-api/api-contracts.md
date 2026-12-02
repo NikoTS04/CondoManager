@@ -769,6 +769,37 @@ implemente su flujo en CON-52.
 
 La respuesta de creación es `Reserva`: `id`, `condominio_id`, `area_id`, `area_nombre` opcional, `departamento_id`, fecha, horas, `zona_horaria`, `costo_reserva`, `moneda`, `estado` y `creado_en`. Nuevas reservas usan horas `HH:MM:00` en America/Lima; las históricas sin marca local conservan interpretación UTC. Intervalos `[inicio, fin)`; cancelación voluntaria con `>= 24h` tras convertir el inicio según su zona. `es_admin` del cliente no concede privilegios. Se conservan `400 HORARIO_INVALIDO` y `409 AREA_INACTIVA` de CON-39.
 
+### REP-03 / REP-04 — Cierre mensual y balance PDF
+
+**Estado:** implementado. Dominio: [DOM-08](../02-domains/08-reportes-kpis/spec.md).
+OpenAPI: [reportes.paths.yaml](../03-contracts/openapi/reportes.paths.yaml) y
+[reportes.schemas.yaml](../03-contracts/openapi/reportes.schemas.yaml).
+
+- Todas las rutas exigen JWT y condominio autorizado. `ADMIN_JUNTA` opera en su
+  condominio, `SUPERADMIN` en el contexto seleccionado y `AUDITOR` solo consulta.
+  `RESIDENTE` recibe `403`; su acceso queda para REP-05.
+- `periodo` usa `YYYY-MM` en `America/Lima` y debe ser un mes terminado.
+- Dinero como cadena decimal con dos posiciones. El snapshot se guarda en JSONB
+  con importes string y `hash_contenido` SHA-256; no se usa `float`.
+
+| Método y ruta | Permiso | Entrada / resultado |
+|---|---|---|
+| `GET /condominios/{cid}/reportes/cierres` | Junta/Auditor | Lista paginada `items`/`hay_mas`, ordenada por periodo descendente. |
+| `GET /condominios/{cid}/reportes/cierres/{periodo}` | Junta/Auditor | Detalle con estado, totales, diferencias, metadata y `contenido`. |
+| `POST /condominios/{cid}/reportes/cierres` | Junta escritura | `{periodo}`; consolida y devuelve `200`. Sin diferencias pasa a `CERRADO`; con diferencias a `EN_REVISION`. Reintentar `EN_REVISION` recalcula; un `CERRADO` responde `409 CIERRE_YA_CERRADO`. |
+| `GET /condominios/{cid}/reportes/cierres/{periodo}/balance.pdf` | Junta/Auditor | PDF `Balance_Mensual_[Periodo].pdf` generado desde el snapshot `CERRADO`. |
+
+Estados: `EN_REVISION`, `CERRADO`. Un cierre `CERRADO` es inmutable por aplicación
+y por trigger de base de datos. Diferencias que bloquean: comprobantes
+`EN_REVISION`/`OBSERVADO` con fecha bancaria hasta el corte, caja negativa y pago
+confirmado sin movimiento de caja.
+
+Errores: `403 ACCESO_DENEGADO`, `404 CIERRE_NO_ENCONTRADO`,
+`409 CIERRE_YA_CERRADO`, `409 CIERRE_EN_REVISION`, `409 CIERRE_ALTERADO`,
+`409 CIERRE_CONCURRENTE` (reintentar tras una ejecución simultánea),
+`422 PERIODO_INVALIDO`, `422 PERIODO_NO_CERRADO`,
+`503 EXPORTACION_NO_DISPONIBLE`.
+
 ### 2.6 Notificaciones — Alejandro
 
 Contrato y reglas de entrega/reintento: [comunicaciones del Sprint 2](sprint-2-contratos.md#6-notificaciones--alejandro-persistencia-con-73). Los eventos confirmados producen avisos automáticos; las rutas de despacho/reenviar/comunicado son administrativas.

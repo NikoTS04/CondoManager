@@ -28,6 +28,7 @@ import { SaludAlertasSection } from "@/features/junta/SaludAlertasSection";
 import { UsuariosSection } from "@/features/junta/UsuariosSection";
 import { ProveedoresSection } from "@/features/junta/ProveedoresSection";
 import { EgresosSection } from "@/features/junta/EgresosSection";
+import { ReportesSection } from "@/features/junta/ReportesSection";
 import { AreasSection } from "@/features/junta/AreasSection";
 import {
   conciliarComprobante,
@@ -338,7 +339,7 @@ export default function JuntaPortal() {
   const cargaIndependiente =
     section === "incidencias" ||
     section === "excepciones" ||
-    section === "proveedores" || section === "egresos";
+    section === "proveedores" || section === "egresos" || section === "reportes";
   const comprobanteConfirmado = confirmacion?.kind === "comprobante"
     ? comprobantes.find((comprobante) => comprobante.id === confirmacion.id)
     : undefined;
@@ -512,6 +513,9 @@ export default function JuntaPortal() {
           )}
           {section === "egresos" && condominioActivoId && (
             <EgresosSection key={condominioActivoId} cid={condominioActivoId} soloLectura={isAuditor} />
+          )}
+          {section === "reportes" && condominioActivoId && (
+            <ReportesSection key={condominioActivoId} cid={condominioActivoId} soloLectura={isAuditor} />
           )}
           {section === "incidencias" && esJunta && condominioActivoId && (
             <IncidenciasSection key={condominioActivoId} />

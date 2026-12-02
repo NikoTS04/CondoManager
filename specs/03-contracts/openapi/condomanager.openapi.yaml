@@ -34,6 +34,8 @@ tags:
     description: Consulta y resolución contextual de fallos operativos.
   - name: Egresos y caja
     description: CON-51 registro/consulta/sustento parcialmente implementado; aprobación, pagos y caja objetivo CON-52 pendientes.
+  - name: Reportes
+    description: Cierre mensual inmutable y balance PDF de REP-03/REP-04.
 paths:
   /pagos/canales:
     $ref: './checkout.paths.yaml#/paths/canales'
@@ -189,6 +191,12 @@ paths:
     $ref: './egresos.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1caja~1documentos~1%7Bdocumento_id%7D'
   /condominios/{condominio_id}/caja/aperturas:
     $ref: './egresos.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1caja~1aperturas'
+  /condominios/{condominio_id}/reportes/cierres:
+    $ref: './reportes.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1reportes~1cierres'
+  /condominios/{condominio_id}/reportes/cierres/{periodo}:
+    $ref: './reportes.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1reportes~1cierres~1%7Bperiodo%7D'
+  /condominios/{condominio_id}/reportes/cierres/{periodo}/balance.pdf:
+    $ref: './reportes.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1reportes~1cierres~1%7Bperiodo%7D~1balance.pdf'
   /presupuestos/{presupuesto_id}/prorrateo/exportar:
     $ref: './prorrateo.paths.yaml#/paths/~1presupuestos~1%7Bpresupuesto_id%7D~1prorrateo~1exportar'
   /condominios/{condominio_id}/conceptos-presupuestales:
