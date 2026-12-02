@@ -19,6 +19,7 @@ from src.core.errors import (
 from src.core.health import router as health_router
 from src.core.jobs import router as jobs_router
 from src.core.readiness import router as readiness_router
+from src.modules.alertas_contratos.router import router as alertas_contratos_router
 from src.modules.condominios.condiciones_pago import router as condiciones_pago_router
 from src.modules.condominios.estructura.router import router as estructura_router
 from src.modules.condominios.router import router as condominios_router
@@ -99,6 +100,7 @@ app.include_router(monitoreo_router, prefix="/api/v1")
 app.include_router(incidencias_router, prefix="/api/v1")
 app.include_router(excepciones_router, prefix="/api/v1")
 app.include_router(proveedores_router, prefix="/api/v1")
+app.include_router(alertas_contratos_router, prefix="/api/v1")
 app.include_router(eventos_mailjet_router, prefix="/api/v1")
 app.include_router(egresos_router, prefix="/api/v1")
 

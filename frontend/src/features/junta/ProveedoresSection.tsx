@@ -11,11 +11,13 @@ import {
   actualizarProveedor,
   crearContrato,
   crearProveedor,
+  listarAvisosContrato,
   listarContratos,
   listarProveedores,
   obtenerContrato,
   subirDocumentoContrato,
   urlDescargaDocumentoContrato,
+  type AvisoContrato,
   type Contrato,
   type ContratoDetalle,
   type CrearContratoPayload,
@@ -42,9 +44,10 @@ const RUBROS_SUGERIDOS = [
 ];
 
 export function ProveedoresSection({ condominioId }: Props) {
-  const [tabActiva, setTabActiva] = useState<"PROVEEDORES" | "CONTRATOS">("PROVEEDORES");
+  const [tabActiva, setTabActiva] = useState<"PROVEEDORES" | "CONTRATOS" | "ALERTAS">("PROVEEDORES");
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [contratos, setContratos] = useState<Contrato[]>([]);
+  const [avisos, setAvisos] = useState<AvisoContrato[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +100,7 @@ export function ProveedoresSection({ condominioId }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const [listaProv, listaCtr] = await Promise.all([
+      const [listaProv, listaCtr, listaAvisos] = await Promise.all([
         listarProveedores(condominioId, {
           rubro: filtroRubro !== "TODOS" ? filtroRubro : undefined,
           buscar: filtroBuscar.trim() || undefined,
@@ -109,9 +112,11 @@ export function ProveedoresSection({ condominioId }: Props) {
               : undefined,
         }),
         listarContratos(condominioId),
+        listarAvisosContrato(condominioId),
       ]);
       setProveedores(listaProv);
       setContratos(listaCtr);
+      setAvisos(listaAvisos);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al cargar los datos.");
     } finally {
@@ -251,7 +256,7 @@ export function ProveedoresSection({ condominioId }: Props) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {tabActiva === "PROVEEDORES" ? (
+          {tabActiva === "PROVEEDORES" && (
             <Button
               variant="primary"
               onClick={() => setModalNuevoProveedor(true)}
@@ -259,7 +264,8 @@ export function ProveedoresSection({ condominioId }: Props) {
             >
               + Nuevo Proveedor
             </Button>
-          ) : (
+          )}
+          {tabActiva === "CONTRATOS" && (
             <Button
               variant="primary"
               onClick={() => setModalNuevoContrato(true)}
@@ -294,6 +300,17 @@ export function ProveedoresSection({ condominioId }: Props) {
           }`}
         >
           Contratos y Pólizas ({contratos.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTabActiva("ALERTAS")}
+          className={`border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+            tabActiva === "ALERTAS"
+              ? "border-accent text-accent"
+              : "border-transparent text-muted hover:text-foreground"
+          }`}
+        >
+          Alertas de vencimiento ({avisos.length})
         </button>
       </div>
 
@@ -515,6 +532,61 @@ export function ProveedoresSection({ condominioId }: Props) {
                         </tr>
                       );
                     })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardBody>
+        </Card>
+      )}
+
+      {/* TAB 3: ALERTAS DE VENCIMIENTO (CON-50) */}
+      {tabActiva === "ALERTAS" && (
+        <Card>
+          <CardHeader
+            title="Alertas de Vencimiento Contractual"
+            description="Avisos generados por la revisión diaria a 60 y 30 días del término de cada contrato."
+          />
+          <CardBody>
+            {loading ? (
+              <SkeletonList rows={3} label="Cargando alertas..." />
+            ) : avisos.length === 0 ? (
+              <EmptyState
+                title="Sin alertas de vencimiento"
+                description="Ningún contrato vigente está dentro de los umbrales de 60 o 30 días."
+              />
+            ) : (
+              <div className="panel-registros" role="region" aria-label="Alertas de contratos" tabIndex={0}>
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-line bg-surface-subtle text-xs font-medium uppercase text-muted">
+                    <tr>
+                      <th className="p-3">Prioridad</th>
+                      <th className="p-3">Proveedor</th>
+                      <th className="p-3">Contrato #</th>
+                      <th className="p-3">Vence</th>
+                      <th className="p-3">Umbral</th>
+                      <th className="p-3">Días restantes</th>
+                      <th className="p-3">Generado</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {avisos.map((a) => (
+                      <tr key={a.id} className="hover:bg-surface-subtle/50">
+                        <td className="p-3">
+                          <Badge tone={a.prioridad === "PRIORITARIA" ? "danger" : "warning"}>
+                            {a.prioridad}
+                          </Badge>
+                        </td>
+                        <td className="p-3 font-medium text-foreground">{a.proveedor_razon_social}</td>
+                        <td className="p-3 font-mono">{a.numero_contrato}</td>
+                        <td className="p-3">{a.fecha_fin}</td>
+                        <td className="p-3">{a.umbral_dias} días</td>
+                        <td className="p-3 font-semibold tabular-nums">
+                          {a.dias_restantes === 0 ? "Vence hoy" : `${a.dias_restantes} días`}
+                        </td>
+                        <td className="p-3 text-xs text-muted">{a.fecha_evaluacion}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

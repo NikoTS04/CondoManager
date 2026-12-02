@@ -3,6 +3,7 @@
 import logging
 from collections import defaultdict
 from datetime import UTC, date, datetime
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -11,8 +12,10 @@ from src.core.database import AsyncSessionLocal
 from src.modules.alertas_contratos.contratos import FuenteContratos, obtener_fuente_contratos
 from src.modules.alertas_contratos.evaluacion import evaluar_umbrales
 from src.modules.alertas_contratos.models import AvisoContrato
+from src.modules.alertas_contratos.schemas import AvisoContratoDTO
 from src.modules.condominios.models import Condominio
 from src.modules.pagos.repository import SQLAlchemyPagosRepository
+from src.modules.proveedores.models import ContratoProveedor, Proveedor
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +57,44 @@ async def evaluar_contratos(
                 raise
             logger.exception("Alertas de contratos pendientes: condominio=%s", cid)
     return resumen
+
+
+async def listar_avisos(
+    db,
+    condominio_id: UUID,
+    hoy: date | None = None,
+) -> list[AvisoContratoDTO]:
+    """Avisos generados de la vigencia actual que todavía no vencen."""
+    hoy = hoy or datetime.now(UTC).date()
+    filas = (
+        await db.execute(
+            select(AvisoContrato, ContratoProveedor, Proveedor)
+            .join(ContratoProveedor, ContratoProveedor.id == AvisoContrato.contrato_id)
+            .join(Proveedor, Proveedor.id == ContratoProveedor.proveedor_id)
+            .where(
+                AvisoContrato.condominio_id == condominio_id,
+                AvisoContrato.estado == "GENERADO",
+                AvisoContrato.fecha_fin >= hoy,
+                AvisoContrato.fecha_fin == ContratoProveedor.fecha_fin,
+                ContratoProveedor.estado != "CANCELADO",
+            )
+            .order_by(AvisoContrato.fecha_fin, AvisoContrato.umbral_dias)
+        )
+    ).all()
+    return [
+        AvisoContratoDTO(
+            id=aviso.id,
+            contrato_id=contrato.id,
+            numero_contrato=contrato.numero_contrato,
+            proveedor_razon_social=proveedor.razon_social,
+            umbral_dias=aviso.umbral_dias,
+            prioridad=aviso.prioridad,
+            fecha_fin=aviso.fecha_fin,
+            dias_restantes=(aviso.fecha_fin - hoy).days,
+            fecha_evaluacion=aviso.fecha_evaluacion,
+        )
+        for aviso, contrato, proveedor in filas
+    ]
 
 
 async def _evaluar_contrato(db, contrato, hoy, resumen):

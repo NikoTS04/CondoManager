@@ -1,6 +1,6 @@
 """CON-50 sobre PostgreSQL: recuperación a 59/29 días, renovación y dos condominios."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -10,7 +10,9 @@ from sqlalchemy import func, select
 from src.core.models_audit import AuditoriaLogORM
 from src.modules.alertas_contratos.models import AvisoContrato
 from src.modules.alertas_contratos.service import evaluar_contratos
-from src.tests.integration.test_alta_usuarios_db import otro_condominio
+from src.modules.proveedores.models import ContratoProveedor, Proveedor
+from src.modules.usuarios.models import Usuario
+from src.tests.integration.test_alta_usuarios_db import login, otro_condominio
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.postgres]
 
@@ -56,6 +58,36 @@ async def auditorias(base):
                 AuditoriaLogORM.accion_ejecutada == "ALERTA_VENCIMIENTO_CONTRATO"
             )
         )
+
+
+async def _crear_contrato(base, fin, ruc, estado="VIGENTE"):
+    async with base.sessions() as db, db.begin():
+        actor = await db.scalar(select(Usuario.id).limit(1))
+        proveedor = Proveedor(
+            condominio_id=UUID(str(base.cid)),
+            ruc=ruc,
+            razon_social="Proveedor de prueba SAC",
+            rubro="LIMPIEZA",
+            contacto_nombre="Contacto",
+            contacto_telefono="900000000",
+            contacto_email="proveedor@ejemplo.test",
+            creado_por=actor,
+        )
+        db.add(proveedor)
+        await db.flush()
+        contrato = ContratoProveedor(
+            condominio_id=UUID(str(base.cid)),
+            proveedor_id=proveedor.id,
+            numero_contrato=f"CTR-{ruc}",
+            descripcion="Contrato de prueba",
+            fecha_inicio=fin - timedelta(days=365),
+            fecha_fin=fin,
+            estado=estado,
+            creado_por=actor,
+        )
+        db.add(contrato)
+        await db.flush()
+        return contrato.id
 
 
 async def test_recuperacion_a_59_dias_genera_el_de_60_una_sola_vez(api_usuarios):
@@ -120,3 +152,41 @@ async def test_dos_condominios_reciben_sus_propios_avisos(api_usuarios):
         (mio.id, mio.condominio_id),
         (ajeno.id, ajeno.condominio_id),
     }
+
+
+async def test_fuente_real_lee_contratos_y_excluye_cancelados(api_usuarios):
+    _, base = api_usuarios
+    hoy = datetime.now(UTC).date()
+    fin = hoy + timedelta(days=60)
+    vigente = await _crear_contrato(base, fin, ruc="20999999991")
+    await _crear_contrato(base, hoy + timedelta(days=30), ruc="20999999992", estado="CANCELADO")
+
+    resultado = await evaluar_contratos(session_factory=base.sessions, hoy=hoy, estricto=True)
+
+    assert resultado == {"generados": 1, "omitidos": 0}
+    assert await avisos(base, vigente) == [(fin.isoformat(), 60, "GENERADO", None)]
+
+
+async def test_consulta_de_avisos_solo_para_administracion(api_usuarios):
+    client, base = api_usuarios
+    hoy = datetime.now(UTC).date()
+    fin = hoy + timedelta(days=30)
+    contrato_id = await _crear_contrato(base, fin, ruc="20999999993")
+    await evaluar_contratos(session_factory=base.sessions, hoy=hoy, estricto=True)
+
+    junta = await login(client, "admin@villabonita3.pe", "Admin123!")
+    respuesta = await client.get(f"/api/v1/condominios/{base.cid}/avisos-contratos", headers=junta)
+
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert [(a["contrato_id"], a["umbral_dias"], a["dias_restantes"]) for a in cuerpo] == [
+        (str(contrato_id), 30, 30)
+    ]
+    assert cuerpo[0]["numero_contrato"] == "CTR-20999999993"
+    assert cuerpo[0]["proveedor_razon_social"] == "Proveedor de prueba SAC"
+
+    residente = await login(client, "residente102@villabonita3.pe", "Residente123!")
+    prohibido = await client.get(
+        f"/api/v1/condominios/{base.cid}/avisos-contratos", headers=residente
+    )
+    assert prohibido.status_code == 403
