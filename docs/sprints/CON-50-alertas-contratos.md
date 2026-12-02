@@ -34,11 +34,14 @@ Responsable: Alejandro. Revisa: Nicolás. Sprint 4, [PROC-06](../../specs/02-pro
 
 ## Qué falta conectar
 
-- **CON-49:** implementar `FuenteContratos` y devolver su fuente en `obtener_fuente_contratos()`.
-  Debe exponer `vigencia` (cambia en cada renovación) y `fecha_fin`. Opcional: añadir la llave foránea a `avisos_contrato.contrato_id`.
+- **CON-49:** implementado `FuenteContratosDB`, que lee `contratos_proveedor` y expone `vigencia`
+  (cambia en cada renovación) y `fecha_fin`.
 - **CON-85:** la revisión usa hoy el lock del job diario. Falta su registro de ejecución, recuperación y derivación de fallos finales.
-- **Consulta para Junta:** no hay endpoint ni vista del panel; requiere OpenAPI y permisos tras CON-49.
-- **Correo a Junta:** no se encola. `notificaciones_logs` exige un departamento para finalidad `OPERATIVA`.
+- **Consulta para Junta:** implementado `GET /condominios/{cid}/avisos-contratos` y la pestaña
+  **Alertas de vencimiento** del portal de Junta.
+- **Correo a Junta:** implementado. Cada aviso `GENERADO` encola un correo por integrante activo de
+  la Junta con finalidad `ADMINISTRATIVA` (sin departamento), plantilla
+  `NOTIF_CONTRATO_POR_VENCER` y deduplicación por aviso.
 - **Migración:** `down_revision = "20261125_0025"` (CON-84), que no existe en esta rama. Al integrar, también
   registrar `20261126_0026_alertas_contratos` en `REVISIONES_API` de `src/tests/usuarios_db.py` tras la 0025.
 
@@ -47,4 +50,4 @@ Responsable: Alejandro. Revisa: Nicolás. Sprint 4, [PROC-06](../../specs/02-pro
 1. Hoy el cron de Vercel corre a las 05:15 UTC (`vercel.json`), no a las 01:00 UTC. No se cambió.
 2. Un contrato ya vencido sin avisos previos no genera ninguno. ¿Se desea un aviso de vencido?
 3. Si la fecha de término se edita dentro de la misma vigencia (sin renovar), no se reinicia el calendario.
-4. ¿Los avisos deben llegar también por correo a cada integrante de Junta, o basta el panel?
+4. El correo a la Junta quedó incluido: un mensaje por integrante activo y por aviso generado.

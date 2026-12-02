@@ -72,6 +72,9 @@ def test_renderizado_todas_las_plantillas():
         "prioridad": "ALTA",
         "descripcion": "Luminaria averiada",
         "plazo": "2026-12-05",
+        "numero_contrato": "CTR-0001",
+        "fecha_fin": "2026-12-31",
+        "dias_restantes": 30,
     }
 
     for tipo_evento in PLANTILLAS_CONFIG.keys():

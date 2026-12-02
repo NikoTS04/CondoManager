@@ -145,7 +145,7 @@ class NotificacionesPersistentesService:
             return self.dto(log)
         if (log.error_mensaje or "").startswith("ACEPTACION_INCIERTA"):
             raise APIError(409, "ACEPTACION_INCIERTA", "Verifique el proveedor antes de reenviar.")
-        if log.finalidad != "OPERATIVA":
+        if log.finalidad not in ("OPERATIVA", "ADMINISTRATIVA"):
             if request and request.nuevo_destinatario:
                 raise APIError(
                     422,
@@ -207,7 +207,7 @@ class NotificacionesPersistentesService:
             log.departamento_id,
             "NOTIFICACION_REENVIO_MANUAL",
             "REENVIO_IDENTIDAD_AUTORIZADO"
-            if log.finalidad != "OPERATIVA"
+            if log.finalidad not in ("OPERATIVA", "ADMINISTRATIVA")
             else "CONTACTO_AUTORIZADO_CORREGIDO",
             anterior,
             {"ciclo": log.ciclo, "estado": log.estado},

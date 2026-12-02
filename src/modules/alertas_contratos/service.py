@@ -3,17 +3,20 @@
 import logging
 from collections import defaultdict
 from datetime import UTC, date, datetime
+from urllib.parse import urljoin
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
+from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.modules.alertas_contratos.contratos import FuenteContratos, obtener_fuente_contratos
 from src.modules.alertas_contratos.evaluacion import evaluar_umbrales
 from src.modules.alertas_contratos.models import AvisoContrato
 from src.modules.alertas_contratos.schemas import AvisoContratoDTO
 from src.modules.condominios.models import Condominio
+from src.modules.notificaciones.repository import NotificacionesRepository
 from src.modules.pagos.repository import SQLAlchemyPagosRepository
 from src.modules.proveedores.models import ContratoProveedor, Proveedor
 
@@ -22,6 +25,7 @@ logger = logging.getLogger(__name__)
 ACTOR = {"sub": "ALERTAS_CONTRATOS_WORKER", "rol": "SISTEMA_AUTOMATICO"}
 ACCION = "ALERTA_VENCIMIENTO_CONTRATO"
 DESTINATARIO = "ADMIN_JUNTA"
+TIPO_AVISO = "NOTIF_CONTRATO_POR_VENCER"
 
 
 async def evaluar_contratos(
@@ -151,4 +155,33 @@ async def _evaluar_contrato(db, contrato, hoy, resumen):
                 "omitido_por_umbral": decision.omitido_por_umbral,
                 "fecha_evaluacion": hoy.isoformat(),
             },
+        )
+        if decision.estado == "GENERADO":
+            await _encolar_aviso(db, contrato, decision, creado)
+
+
+async def _encolar_aviso(db, contrato, decision, aviso_id):
+    """Un correo por integrante activo de la Junta; reintentar el job no duplica."""
+    contexto = {
+        "numero_contrato": contrato.numero_contrato,
+        "fecha_fin": contrato.fecha_fin.isoformat(),
+        "dias_restantes": decision.dias_restantes,
+        "prioridad": decision.prioridad,
+        "enlace": urljoin(settings.ACTIVACION_WEB_URL, "/junta"),
+    }
+    cola = NotificacionesRepository(db)
+    for administrador in await cola.destinatarios_junta(contrato.condominio_id):
+        if not administrador.email:
+            continue
+        await cola.encolar(
+            cid=contrato.condominio_id,
+            did=None,
+            usuario=administrador,
+            contacto=administrador.email,
+            evento=aviso_id,
+            operacion=aviso_id,
+            tipo=TIPO_AVISO,
+            canal="EMAIL",
+            contexto=contexto,
+            finalidad="ADMINISTRATIVA",
         )

@@ -39,6 +39,10 @@ El dominio de Notificaciones es responsable de:
 | `IncidenciaRegistradaEvent` (CON-53) | Email | — | `NOTIF_INCIDENCIA_REGISTRADA` | `incidencia_id`, `enlace` |
 | `IncidenciaAsignadaEvent` (CON-55, residente) | Email | — | `NOTIF_INCIDENCIA_ASIGNADA_RESIDENTE` | `nombre`, `dpto`, `codigo_ticket`, `estado`, `enlace` |
 | `IncidenciaAsignadaEvent` (CON-55, proveedor) | Email | — | `NOTIF_INCIDENCIA_ASIGNADA_PROVEEDOR` | `proveedor`, `codigo_ticket`, `condominio`, `ubicacion`, `categoria`, `prioridad`, `descripcion`, `plazo` |
+| `AvisoContratoGeneradoEvent` (CON-50) | Email | — | `NOTIF_CONTRATO_POR_VENCER` | `numero_contrato`, `fecha_fin`, `dias_restantes`, `prioridad`, `enlace` |
+
+Los avisos `AvisoContratoGeneradoEvent` se encolan con finalidad `ADMINISTRATIVA` y sin
+departamento: un correo por integrante activo de la Junta del condominio.
 
 ---
 

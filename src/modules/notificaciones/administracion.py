@@ -114,7 +114,7 @@ class AdministracionNotificaciones:
                     raise APIError(422, "CONFIRMACION_REQUERIDA", "Confirme la revisión y autorización de un nuevo ciclo.")
                 if await self.db.get(ContactoBloqueado, (log.condominio_id, log.destinatario.lower())):
                     raise APIError(409, "CONTACTO_BLOQUEADO", "Revise el contacto suprimido.")
-                if log.finalidad == "OPERATIVA":
+                if log.finalidad in ("OPERATIVA", "ADMINISTRATIVA"):
                     destinos = await NotificacionesRepository(self.db).destinatarios_operativos(log)
                     valido = any(u.id == log.usuario_destinatario_id and c == log.destinatario for u, _, c in destinos)
                 else:

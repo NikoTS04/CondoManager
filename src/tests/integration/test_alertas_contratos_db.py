@@ -8,10 +8,13 @@ import pytest
 from sqlalchemy import func, select
 
 from src.core.models_audit import AuditoriaLogORM
+from src.core.roles import RolUsuario
 from src.modules.alertas_contratos.models import AvisoContrato
 from src.modules.alertas_contratos.service import evaluar_contratos
+from src.modules.notificaciones.models import Notificacion
+from src.modules.notificaciones.worker import procesar_uno
 from src.modules.proveedores.models import ContratoProveedor, Proveedor
-from src.modules.usuarios.models import Usuario
+from src.modules.usuarios.models import Usuario, UsuarioRol
 from src.tests.integration.test_alta_usuarios_db import login, otro_condominio
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.postgres]
@@ -29,7 +32,11 @@ class FuenteFalsa:
 
 def contrato(cid, fin=FIN, vigencia="1", id=None):
     return SimpleNamespace(
-        id=id or uuid4(), condominio_id=UUID(str(cid)), fecha_fin=fin, vigencia=vigencia
+        id=id or uuid4(),
+        condominio_id=UUID(str(cid)),
+        fecha_fin=fin,
+        vigencia=vigencia,
+        numero_contrato="CTR-1",
     )
 
 
@@ -165,6 +172,57 @@ async def test_fuente_real_lee_contratos_y_excluye_cancelados(api_usuarios):
 
     assert resultado == {"generados": 1, "omitidos": 0}
     assert await avisos(base, vigente) == [(fin.isoformat(), 60, "GENERADO", None)]
+
+
+async def test_aviso_generado_encola_un_correo_por_integrante_de_junta(api_usuarios):
+    _, base = api_usuarios
+    hoy = datetime.now(UTC).date()
+    fin = hoy + timedelta(days=60)
+    await _crear_contrato(base, fin, ruc="20999999994")
+    await evaluar_contratos(session_factory=base.sessions, hoy=hoy, estricto=True)
+    await evaluar_contratos(session_factory=base.sessions, hoy=hoy, estricto=True)
+
+    async with base.sessions() as db:
+        correos = list(
+            await db.scalars(
+                select(Usuario.email)
+                .join(UsuarioRol, UsuarioRol.usuario_id == Usuario.id)
+                .where(
+                    UsuarioRol.condominio_id == UUID(str(base.cid)),
+                    UsuarioRol.rol == RolUsuario.ADMIN_JUNTA,
+                    UsuarioRol.es_activo.is_(True),
+                    Usuario.esta_activo.is_(True),
+                )
+            )
+        )
+        logs = list(
+            await db.scalars(
+                select(Notificacion).where(Notificacion.tipo_evento == "NOTIF_CONTRATO_POR_VENCER")
+            )
+        )
+
+    assert correos
+    assert sorted(log.destinatario for log in logs) == sorted(correos)
+    assert all(
+        log.finalidad == "ADMINISTRATIVA"
+        and log.departamento_id is None
+        and log.canal == "EMAIL"
+        and "CTR-20999999994" in log.asunto
+        for log in logs
+    )
+
+    for _ in range(20):
+        if not await procesar_uno(base.sessions):
+            break
+    async with base.sessions() as db:
+        estados = list(
+            await db.scalars(
+                select(Notificacion.estado).where(
+                    Notificacion.tipo_evento == "NOTIF_CONTRATO_POR_VENCER"
+                )
+            )
+        )
+    assert estados and set(estados) == {"ENVIADO"}
 
 
 async def test_consulta_de_avisos_solo_para_administracion(api_usuarios):

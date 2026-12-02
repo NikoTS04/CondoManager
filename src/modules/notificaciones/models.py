@@ -65,7 +65,7 @@ class Notificacion(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "(finalidad = 'OPERATIVA' AND departamento_id IS NOT NULL AND contenido_cifrado IS NULL) OR finalidad IN ('INVITACION','SEGURIDAD')",
+            "(finalidad = 'OPERATIVA' AND departamento_id IS NOT NULL AND contenido_cifrado IS NULL) OR finalidad IN ('INVITACION','SEGURIDAD') OR (finalidad = 'ADMINISTRATIVA' AND departamento_id IS NULL AND usuario_destinatario_id IS NOT NULL AND contenido_cifrado IS NULL)",
             name="ck_notificacion_finalidad",
         ),
         UniqueConstraint(

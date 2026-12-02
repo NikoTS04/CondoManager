@@ -91,7 +91,12 @@ async def crear_alerta(db, log, tipo, ahora=None, referencia_correlacion=None):
         mensaje=(
             mensaje_alerta(tipo, log.canal, numero)
             if numero
-            else f"Aviso de identidad: {tipo}. Revise el proveedor y la elegibilidad antes de reenviar."
+            else (
+                f"El aviso administrativo {tipo} no se entregó. "
+                "Revise el correo de la Junta y reenvíe."
+                if log.finalidad == "ADMINISTRATIVA"
+                else f"Aviso de identidad: {tipo}. Revise el proveedor y la elegibilidad antes de reenviar."
+            )
         ),
         creada_en=ahora or datetime.now(UTC),
     )

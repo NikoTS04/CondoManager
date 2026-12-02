@@ -24,6 +24,9 @@ class ContratoVigente(Protocol):
     def fecha_fin(self) -> date: ...
 
     @property
+    def numero_contrato(self) -> str: ...
+
+    @property
     def vigencia(self) -> str: ...
 
 
