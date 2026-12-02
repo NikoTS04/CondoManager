@@ -101,6 +101,11 @@ class ContratoProveedor(Base):
     estado: Mapped[str] = mapped_column(String(30), server_default="VIGENTE", default="VIGENTE")
     version_actual: Mapped[int] = mapped_column(Integer, server_default="1", default=1)
 
+    @property
+    def vigencia(self) -> str:
+        """Identificador de la vigencia para los avisos; renovar cambia `fecha_fin`."""
+        return self.fecha_fin.isoformat()
+
     # Auditoría
     creado_por: Mapped[UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="RESTRICT"))
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

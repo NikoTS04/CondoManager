@@ -777,8 +777,13 @@ Contrato y reglas de entrega/reintento: [comunicaciones del Sprint 2](sprint-2-c
 
 #### Alertas de contratos (CON-50)
 
-No expone endpoints nuevos: la revisión corre dentro de `GET /jobs/diario` y no cambia su
-respuesta. La consulta de avisos para el panel de Junta queda pendiente de definir con CON-49.
+La revisión corre dentro de `GET /jobs/diario` y no cambia su respuesta. La consulta para Junta y
+Auditoría está disponible:
+
+| Método y ruta | Permiso | Resultado |
+|---|---|---|
+| `GET /condominios/{condominio_id}/avisos-contratos` | Junta/Auditor contexto; `RESIDENTE` recibe `403` | Avisos `GENERADO` de la vigencia actual que aún no vencen: contrato, proveedor, umbral (60/30), prioridad, `fecha_fin`, `dias_restantes` recalculados y `fecha_evaluacion`. |
+
 Contrato interno: [alertas de contratos](../02-domains/06-egresos-proveedores/alertas-contratos.md).
 
 ### 2.7 Módulo de Autenticación y RBAC (PROC-05)

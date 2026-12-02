@@ -2003,6 +2003,18 @@ export interface ContratoDetalle extends Contrato {
   versiones: DocumentoVersion[];
 }
 
+export interface AvisoContrato {
+  id: string;
+  contrato_id: string;
+  numero_contrato: string;
+  proveedor_razon_social: string;
+  umbral_dias: number;
+  prioridad: "INFORMATIVA" | "PRIORITARIA";
+  fecha_fin: string;
+  dias_restantes: number;
+  fecha_evaluacion: string;
+}
+
 export interface CrearContratoPayload {
   numero_contrato: string;
   tipo_documento?: "CONTRATO_SERVICIO" | "POLIZA_SEGURO" | "ADDENDA" | "ACTA_CONFORMIDAD";
@@ -2064,6 +2076,10 @@ export function listarContratos(
   if (filtros?.estado) params.append("estado", filtros.estado);
   const qs = params.toString();
   return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/contratos${qs ? `?${qs}` : ""}`);
+}
+
+export function listarAvisosContrato(condominioId: string): Promise<AvisoContrato[]> {
+  return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/avisos-contratos`);
 }
 
 export function crearContrato(

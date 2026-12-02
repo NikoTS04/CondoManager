@@ -1,7 +1,8 @@
 # Alertas contractuales de 60 y 30 días (CON-50)
 
-- **Estado:** Implementado el motor de evaluación y la persistencia propia. La fuente de contratos
-  (CON-48/CON-49) y la orquestación del job (CON-85) quedan por conectar.
+- **Estado:** Implementados el motor de evaluación, la persistencia propia, la fuente real de
+  contratos (CON-49), la consulta para el portal de Junta y el correo a la Junta. Queda la
+  orquestación dedicada (CON-85).
 - **Proceso:** [PROC-06 §4.2.1](../../02-processes-and-automations/proc-06-egresos-y-proveedores.md)
 - **Escenarios:** [alertas-contratos.feature.md](../../04-acceptance-criteria/alertas-contratos.feature.md)
 
@@ -37,18 +38,20 @@
 | Faltan 20 días, ya existen 60 y 30 | Sin cambios |
 | Renovación con nueva `fecha_fin` | Calendario nuevo; historial anterior intacto |
 
-## 3. Interfaz mínima con contratos
+## 3. Interfaz con contratos
 
-CON-49 debe exponer, por cada contrato con vigencia activa, un objeto con:
+`FuenteContratosDB` (`src/modules/alertas_contratos/contratos.py`) lee `contratos_proveedor`
+y devuelve cada contrato no cancelado cuya `fecha_fin` no haya pasado. Expone:
 
-| Campo | Tipo | Uso |
+| Campo | Origen | Uso |
 |---|---|---|
-| `id` | UUID | Contrato (sin llave foránea dura en CON-50) |
-| `condominio_id` | UUID | Aislamiento y destinatarios |
-| `fecha_fin` | date | Fin de la vigencia en curso |
-| `vigencia` | str | Identificador opaco de la vigencia; cambia en cada renovación |
+| `id` | `contratos_proveedor.id` | Contrato (sin llave foránea dura en CON-50) |
+| `condominio_id` | `contratos_proveedor.condominio_id` | Aislamiento y destinatarios |
+| `fecha_fin` | `contratos_proveedor.fecha_fin` | Fin de la vigencia en curso |
+| `vigencia` | `fecha_fin.isoformat()` (propiedad del modelo) | Identificador opaco; cambiar la fecha de término abre un calendario nuevo |
 
-Se declara como `Protocol` en `src/modules/alertas_contratos/contratos.py`.
+La renovación se registra editando `fecha_fin`, así que la vigencia cambia con ella y los avisos
+de la vigencia anterior se conservan. Los contratos `CANCELADO` no se evalúan.
 
 ## 4. Persistencia: `avisos_contrato`
 
@@ -60,5 +63,16 @@ PK `id`; `condominio_id` FK RESTRICT a `condominios`; `contrato_id` UUID **sin l
 Única por (`contrato_id`, `vigencia`, `umbral_dias`). Cada alta audita
 `ALERTA_VENCIMIENTO_CONTRATO` con los siete campos mínimos más actor y contexto.
 
-Entrega por correo: no incluida. Los avisos operativos de correo exigen un departamento y estas
-alertas son del condominio; ver decisiones pendientes en la entrega.
+Entrega por correo: cada aviso `GENERADO` encola un mensaje a la Junta activa del condominio en la
+misma transacción, con finalidad `ADMINISTRATIVA` (sin departamento). Usa la plantilla
+`NOTIF_CONTRATO_POR_VENCER` y la clave lógica `(aviso_id, usuario, EMAIL)`, así que repetir la
+revisión no duplica correos. Los avisos `OMITIDO` no se envían. Si la entrega falla de forma
+definitiva, la alerta administrativa aparece en la bandeja de excepciones.
+
+## 5. Consulta para Junta
+
+`GET /api/v1/condominios/{condominio_id}/avisos-contratos` devuelve los avisos `GENERADO` de la
+vigencia actual que todavía no vencen, ordenados por fecha de término. Junta, SuperAdmin y Auditor
+pueden consultarlos; el residente recibe `403`. El portal los lista en
+**Junta → Proveedores y contratos → Alertas de vencimiento**. Los `OMITIDO` quedan solo en la
+bitácora de auditoría.

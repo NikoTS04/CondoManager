@@ -68,6 +68,12 @@ class NotificacionesRepository:
         )
 
     async def destinatarios_operativos(self, aviso):
+        if aviso.finalidad == "ADMINISTRATIVA":
+            return [
+                (u, None, u.email)
+                for u in await self.destinatarios_junta(aviso.condominio_id)
+                if u.email
+            ]
         if aviso.tipo_evento == AVISO_INCIDENCIA:
             return [(u, None, u.email) for u in await self.destinatarios_junta(aviso.condominio_id)]
         return await self.destinatarios(aviso.condominio_id, aviso.departamento_id, aviso.canal)
@@ -87,6 +93,7 @@ class NotificacionesRepository:
         recordatorio_vencimiento=None,
         recordatorio_dias=None,
         externo=None,
+        finalidad="OPERATIVA",
     ):
         if (usuario is None) == (externo is None):
             raise ValueError("La cola exige un destinatario: usuario interno o contacto externo.")
@@ -105,6 +112,7 @@ class NotificacionesRepository:
                 tipo_evento=tipo,
                 canal=canal,
                 destinatario=contacto,
+                finalidad=finalidad,
                 asunto=asunto,
                 cuerpo=cuerpo,
                 recordatorio_vencimiento=recordatorio_vencimiento,

@@ -35,9 +35,12 @@ con claves foráneas y checks de los catálogos canónicos.
 - `operaciones_identidad`: PK (condominio_id FK RESTRICT, clave UUID), huella SHA-256
   de actor/operación/cuerpo y respuesta JSONB sin secretos. Serialización mediante
   locks SQL; una clave incompatible produce conflicto.
-- `notificaciones_logs.finalidad`: OPERATIVA (default), INVITACION o SEGURIDAD.
-  OPERATIVA mantiene departamento obligatorio y contenido_cifrado NULL mediante
-  CHECK. Identidad admite departamento NULL. `contenido_cifrado TEXT NULL` contiene
+- `notificaciones_logs.finalidad`: OPERATIVA (default), INVITACION, SEGURIDAD o
+  ADMINISTRATIVA. OPERATIVA mantiene departamento obligatorio y contenido_cifrado NULL
+  mediante CHECK. Identidad admite departamento NULL. ADMINISTRATIVA exige
+  `departamento_id NULL`, `usuario_destinatario_id` y contenido_cifrado NULL; se usa
+  para avisos al condominio (p. ej. vencimiento de contratos a la Junta).
+  `contenido_cifrado TEXT NULL` contiene
   solo material Fernet de entrega, nunca expuesto en DTO/eventos/auditoría.
   `notificaciones_alertas.departamento_id` admite NULL para avisos de identidad.
 - El downgrade rechaza perder invitaciones, operaciones o avisos de identidad.

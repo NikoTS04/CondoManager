@@ -107,7 +107,8 @@ lectura: un proveedor sin correo no genera fila en la cola ni alerta persistida.
 `avisos_contrato` y auditados como `ALERTA_VENCIMIENTO_CONTRATO` en la misma transacción de la
 revisión diaria. No se publican en el Stream ni tienen consumidor externo todavía. Clave lógica:
 (`contrato_id`, `vigencia`, `umbral_dias`). Contrato: [alertas de contratos](../../02-domains/06-egresos-proveedores/alertas-contratos.md).
-El envío de correo a la Junta queda pendiente de decisión.
+Al generar un aviso se encola un correo `NOTIF_CONTRATO_POR_VENCER` por integrante activo de la
+Junta, con finalidad `ADMINISTRATIVA` y sin departamento.
 
 ### Identidad CON-76/7 — cola SQL transaccional
 

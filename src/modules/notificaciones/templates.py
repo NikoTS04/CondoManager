@@ -181,6 +181,16 @@ PLANTILLAS_CONFIG = {
             "Atentamente,\nAdministración"
         ),
     },
+    "NOTIF_CONTRATO_POR_VENCER": {
+        "asunto": "CondoManager: El contrato {numero_contrato} vence en {dias_restantes} días",
+        "cuerpo": (
+            "Estimada Junta:\n\n"
+            "El contrato {numero_contrato} vence el {fecha_fin} ({dias_restantes} días).\n"
+            "Prioridad: {prioridad}.\n\n"
+            "Revise el contrato y gestione su renovación o reemplazo en: {enlace}\n"
+            "Atentamente,\nAdministración"
+        ),
+    },
     "NOTIF_COMUNICADO_GENERAL": {
         "asunto": "CondoManager Comunicado: {titulo}",
         "cuerpo": ("COMUNICADO OFICIAL DE LA COMUNIDAD\n\n{mensaje}\n\nEmitido por: {remitente}"),

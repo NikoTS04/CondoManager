@@ -20,3 +20,10 @@
   entonces no se generan avisos nuevos.
 - **Auditoría.** Dado un aviso generado u omitido, entonces existe un registro
   `ALERTA_VENCIMIENTO_CONTRATO` con actor `SISTEMA_AUTOMATICO` y el estado resultante.
+- **Correo a la Junta.** Dado un aviso `GENERADO`, cuando corre la revisión, entonces cada
+  integrante activo de la Junta del condominio recibe un correo de la plantilla del contrato con
+  su número, fecha de término y días restantes. Una segunda ejecución no duplica el correo y un
+  `OMITIDO` no genera ninguno.
+- **Consulta de Junta.** Dado un aviso `GENERADO` de la vigencia actual que aún no vence, cuando
+  Junta consulta los avisos de su condominio, entonces lo recibe con proveedor, contrato y días
+  restantes; un residente recibe `403` y un aviso de una vigencia anterior no aparece.

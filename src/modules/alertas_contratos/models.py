@@ -1,7 +1,7 @@
 """Avisos de vencimiento de contrato (CON-50).
 
-`contrato_id` no tiene llave foránea: la tabla de contratos (CON-49) aún no existe.
-CON-49 puede añadirla cuando exista, sin cambiar esta tabla.
+`contrato_id` se guarda sin llave foránea para conservar el historial aunque el
+contrato se elimine o se recree.
 """
 
 from datetime import UTC, date, datetime

@@ -184,7 +184,7 @@ async def procesar_uno(
             # CON-55: el contacto del proveedor se validó al confirmar la asignación
             # y no depende de un vínculo de usuario que pueda revocarse.
             valido = bool(log.destinatario and "@" in log.destinatario)
-        elif log.finalidad == "OPERATIVA":
+        elif log.finalidad in ("OPERATIVA", "ADMINISTRATIVA"):
             destinos = await NotificacionesRepository(db).destinatarios_operativos(log)
             valido = any(
                 u.id == log.usuario_destinatario_id and c == log.destinatario
