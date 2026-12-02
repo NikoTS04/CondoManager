@@ -85,21 +85,27 @@ async def test_cobertura_en_todos_los_metodos_canales_y_conceptos(caso_checkout,
     assert r.status_code==202,r.text
     recibido=r.json()
     assert len(recibido["numero_operacion"])==DEFAULTS[banco][1]
-    otro=await enviar(caso,{**body,"banco":"PLIN" if banco!="PLIN" else "BCP"},"EN_LINEA" if metodo=="MANUAL" else "MANUAL")
-    assert otro.status_code==409 and otro.json()["error_code"]=="PAGO_PENDIENTE_REVISION",otro.text
-    cobertura=await caso["client"].get("/api/v1/pagos/coberturas",headers=caso["residente"],params={"departamento_id":body["departamento_id"]})
-    assert cobertura.status_code==200 and cobertura.json()["coberturas"][0]["tipo"]==grupo
-    async with caso["base"].sessions() as db:
-        assert await db.scalar(select(func.count()).select_from(ComprobantePago))==1
-        assert await db.scalar(select(func.count()).select_from(ArchivoVoucher))==1
-    aprobada=await caso["client"].post(f"/api/v1/pagos/{recibido['comprobante_id']}/conciliar",headers=caso["junta"],json={"decision":"APROBADO"})
-    assert aprobada.status_code==200,aprobada.text
-    async with caso["base"].sessions() as db:
-        assert await db.scalar(select(func.count()).select_from(BloqueoPago).where(BloqueoPago.activo))==0
-    if metodo=="EN_LINEA":
+    if metodo=="MANUAL":
+        assert recibido["estado"]=="EN_REVISION"
+        otro=await enviar(caso,{**body,"banco":"PLIN" if banco!="PLIN" else "BCP"},"EN_LINEA")
+        assert otro.status_code==409 and otro.json()["error_code"]=="PAGO_PENDIENTE_REVISION",otro.text
+        cobertura=await caso["client"].get("/api/v1/pagos/coberturas",headers=caso["residente"],params={"departamento_id":body["departamento_id"]})
+        assert cobertura.status_code==200 and cobertura.json()["coberturas"][0]["tipo"]==grupo
+        async with caso["base"].sessions() as db:
+            assert await db.scalar(select(func.count()).select_from(ComprobantePago))==1
+            assert await db.scalar(select(func.count()).select_from(ArchivoVoucher))==1
+        aprobada=await caso["client"].post(f"/api/v1/pagos/{recibido['comprobante_id']}/conciliar",headers=caso["junta"],json={"decision":"APROBADO"})
+        assert aprobada.status_code==200,aprobada.text
+    else:
+        assert recibido["estado"]=="APROBADO"
+        async with caso["base"].sessions() as db:
+            assert await db.scalar(select(func.count()).select_from(ComprobantePago))==1
+            assert await db.scalar(select(func.count()).select_from(ArchivoVoucher))==1
         repetida=await enviar(caso,body,metodo,clave)
         assert repetida.status_code==200 and repetida.json()["estado"]=="APROBADO",repetida.text
         assert repetida.json()["numero_operacion"]==recibido["numero_operacion"]
+    async with caso["base"].sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(BloqueoPago).where(BloqueoPago.activo))==0
     pagada=await enviar(caso,body,"EN_LINEA")
     assert pagada.status_code==409,pagada.text
 

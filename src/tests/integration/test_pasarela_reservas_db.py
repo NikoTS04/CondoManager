@@ -88,9 +88,19 @@ async def test_privacidad_monto_destinos_y_reintento_inmutable(caso):
     ).status_code == 403
 
 
+def _campos_manual(body, numero="00000123"):
+    imagen = BytesIO()
+    Image.new("RGB", (2, 2), "white").save(imagen, format="PNG")
+    campos = [(k, (None, v)) for k, v in body.items() if k != "reserva_ids"]
+    campos = [(k, (None, numero)) if k == "numero_operacion" else (k, v) for k, v in campos]
+    campos += [("reserva_ids", (None, rid)) for rid in body["reserva_ids"]]
+    campos += [("archivo_voucher", ("voucher.png", imagen.getvalue(), "image/png"))]
+    return campos
+
+
 async def test_cancelacion_antes_de_aprobar_revierte_cobro_completo(caso):
     client, base, residente, junta, body = caso
-    r = await client.post(RUTA, headers=residente, json=body)
+    r = await client.post("/api/v1/pagos/reportar", headers=residente, files=_campos_manual(body))
     assert r.status_code == 202, r.text
     rid = r.json()["comprobante_id"]
     cancelada = await client.post(
@@ -135,7 +145,7 @@ async def test_dos_aprobaciones_concurrentes_no_cobran_reservas_dos_veces(caso):
 @pytest.mark.parametrize("decision", ["OBSERVADO", "RECHAZADO"])
 async def test_observar_o_rechazar_no_paga_reservas(caso, decision):
     client, base, residente, junta, body = caso
-    r = await client.post(RUTA, headers=residente, json=body)
+    r = await client.post("/api/v1/pagos/reportar", headers=residente, files=_campos_manual(body))
     rid = r.json()["comprobante_id"]
     r = await client.post(
         f"/api/v1/pagos/{rid}/conciliar",
