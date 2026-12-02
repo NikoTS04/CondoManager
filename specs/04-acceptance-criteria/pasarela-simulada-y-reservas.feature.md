@@ -10,15 +10,15 @@ Escenario: Dos métodos de pago
   Y ve cuotas de mantenimiento, conceptos de incidencias y pagos de reservas
   Y el método manual exige voucher y el simulado genera la plantilla común
 
-Escenario: Simulación pendiente e idempotente
+Escenario: Simulación confirmada automáticamente e idempotente
   Dado un pago simulado de reservas por Yape
   Cuando lo reporta y repite la misma operación
-  Entonces conserva el mismo comprobante EN_REVISION y archivo privado SIMULADO
-  Y ninguna reserva está pagada hasta aprobación de Junta
+  Entonces conserva el mismo comprobante APROBADO y archivo privado generado
+  Y las reservas quedan pagadas automáticamente sin requerir aprobación manual de Junta
 
-Escenario: Aprobación y cancelación de reserva pagada
-  Dado un comprobante dirigido a reservas de tarifa positiva
-  Cuando Junta lo aprueba dos veces y luego cancela una reserva
+Escenario: Aprobación repetible y cancelación de reserva pagada
+  Dado un comprobante aprobado dirigido a reservas de tarifa positiva
+  Cuando Junta intenta aprobarlo nuevamente y luego cancela una reserva
   Entonces cada reserva tiene un único CobroReserva
   Y la cancelación devuelve ajuste PENDIENTE por el cobro sin devolución externa
   Y repetir la cancelación conserva su resultado sin otra compensación

@@ -11,16 +11,16 @@ def generar_voucher_simulado(request, moneda: str) -> bytes:
     titulo = ImageFont.load_default(size=32)
     texto = ImageFont.load_default(size=22)
     dibujo.rounded_rectangle((32, 32, 928, 648), radius=24, fill="white", outline="#d1d5db")
-    dibujo.text((64, 64), "CondoManager | SOLICITUD DE PAGO", fill="#1f2937", font=titulo)
-    dibujo.rounded_rectangle((64, 132, 896, 200), radius=10, fill="#fff3cd")
-    dibujo.text((84, 150), "EN REVISION POR JUNTA", fill="#78350f", font=texto)
+    dibujo.text((64, 64), "CondoManager | CONSTANCIA DE PAGO", fill="#1f2937", font=titulo)
+    dibujo.rounded_rectangle((64, 132, 896, 200), radius=10, fill="#dcfce7")
+    dibujo.text((84, 150), "PAGO CONFIRMADO", fill="#166534", font=texto)
     filas = (
         f"Canal: {request.banco}",
         f"Importe: {moneda} {request.monto:.2f}",
         f"Fecha: {request.fecha_operacion.isoformat()}",
         f"Operacion: {request.numero_operacion}",
-        "Estado: EN REVISION POR JUNTA",
-        "La recepcion del comprobante no cancela la deuda.",
+        "Estado: APROBADO POR PASARELA",
+        "Pago confirmado automaticamente sin revision manual.",
         "Plantilla automatica comun para todos los usuarios.",
     )
     for posicion, fila in enumerate(filas):

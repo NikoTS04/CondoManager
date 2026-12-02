@@ -70,16 +70,19 @@ def simular(flujo_reservas):
     ]
 
 
-@then("recibo el mismo comprobante en revisión con plantilla privada")
+@then("recibo el mismo comprobante aprobado automáticamente con plantilla privada")
 def mismo_comprobante(flujo_reservas):
     f = flujo_reservas
     a, b = f["reportes"]
     assert a.status_code == 202, a.text
     assert b.status_code == 200, b.text
+    assert a.json()["estado"] == "APROBADO"
+    assert b.json()["estado"] == "APROBADO"
     f["id"] = a.json()["comprobante_id"]
     assert b.json()["comprobante_id"] == f["id"]
     r = f["client"].get("/api/v1/pagos/comprobantes", headers=f["residente"])
     assert r.json()[0]["origen"] == "PASARELA_SIMULADA"
+    assert r.json()[0]["estado"] == "APROBADO"
     archivo = f["client"].get(f"/api/v1/pagos/{f['id']}/voucher", headers=f["residente"])
     assert archivo.status_code == 200
     with Image.open(BytesIO(archivo.content)) as imagen:
@@ -91,34 +94,14 @@ def mismo_comprobante(flujo_reservas):
             assert await db.scalar(select(func.count()).select_from(ArchivoVoucher)) == 1
 
     asyncio.run(contar())
-
-
-@then("las reservas siguen pendientes de pago")
-def pendientes(flujo_reservas):
-    f = flujo_reservas
-    r = f["client"].get(
+    pend = f["client"].get(
         "/api/v1/pagos/reservas-pendientes",
         headers=f["residente"],
         params={"departamento_id": str(did("102"))},
     )
-    assert r.status_code == 200, r.text
-    assert len(r.json()) == 2
-    assert "no-store" in r.headers["cache-control"]
-
-
-@when("Junta aprueba el comprobante dos veces")
-def aprobar(flujo_reservas):
-    f = flujo_reservas
-    a, b = [
-        f["client"].post(
-            f"/api/v1/pagos/{f['id']}/conciliar", headers=f["junta"], json={"decision": "APROBADO"}
-        )
-        for _ in range(2)
-    ]
-    assert a.status_code == b.status_code == 200, (a.text, b.text)
-    assert a.json() == b.json()
-    assert a.json()["monto_imputado"] == "50.00"
-    assert a.json()["saldo_a_favor_generado"] == "0.00"
+    assert pend.status_code == 200, pend.text
+    assert pend.json() == []
+    assert "no-store" in pend.headers["cache-control"]
 
 
 @then("existen dos cobros sin crédito ni imputación de cuotas")

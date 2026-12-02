@@ -22,14 +22,18 @@ mutuamente excluyentes; ambos vacíos conservan la prelación de cuotas.
 
 El cliente conserva la operación SIM-UUID y payload en reintentos de red. El
 servidor valida fecha no futura en Lima y genera una plantilla PNG común con
-canal, operación, fecha, monto y marca SIMULADO. Usa almacenamiento privado y
+canal, operación, fecha, monto y estado PAGO CONFIRMADO. Usa almacenamiento privado y
 descarga autenticada existentes. Canales normalizados: YAPE, PLIN, BCP,
 INTERBANK, BBVA, SCOTIABANK. No realiza solicitudes a bancos ni billeteras.
 
-Ambos devuelven `ComprobanteRecibido`: 202 nuevo EN_REVISION o 200 reintento
-equivalente. Hash y campos históricos se conservan; cambiar unidad, origen o
-destinos sobre una operación reportada devuelve 409. Solo Junta/SuperAdmin
-puede aprobar; la simulación no acredita recepción bancaria, incluso aprobada.
+`POST /pagos/reportar` (manual) devuelve `ComprobanteRecibido` con 202 nuevo `EN_REVISION`
+o 200 reintento equivalente, y requiere aprobación manual de Junta/SuperAdmin.
+`POST /pagos/pasarela-simulada` y `POST /pagos/en-linea` (origen `PASARELA_SIMULADA`)
+ejecutan la conciliación automática atómica en la misma transacción: devuelven 202 nuevo
+`APROBADO` o 200 reintento equivalente (`PAGO_YA_REGISTRADO`), aplicando inmediatamente
+la imputación de cuotas/incidencias/reservas, auditoría inmutable y eventos outbox sin
+requerir revisión manual de Junta. Hash y campos históricos se conservan; cambiar unidad,
+origen o destinos sobre una operación reportada devuelve 409.
 
 ## Reservas pagables y cobros
 
