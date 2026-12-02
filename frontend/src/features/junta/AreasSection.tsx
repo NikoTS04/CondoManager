@@ -133,7 +133,7 @@ export function AreasSection({ condominioId, soloLectura }: Props) {
             <Field label="Estado de las áreas"><Select value={filtro} disabled={busy || loading} onChange={(event) => { setFiltro(event.target.value); setPagina(0); }}><option value="todas">Todas</option><option value="activas">Activas</option><option value="inactivas">Inactivas</option></Select></Field>
             <Button variant="secondary" disabled={busy || loading} onClick={() => setRevision((value) => value + 1)}>Actualizar catálogo</Button>
           </div>
-          {loading ? <p role="status">Cargando áreas comunes…</p> : areas.length === 0 ? <p>No hay áreas comunes en esta página.</p> : <div className="grid gap-4 xl:grid-cols-2">{areas.map((area) => (
+          {loading ? <p role="status">Cargando áreas comunes…</p> : areas.length === 0 ? <p>No hay áreas comunes en esta página.</p> : <div className="lista-acotada grid gap-4 xl:grid-cols-2" role="region" aria-label="Áreas comunes" tabIndex={0}>{areas.map((area) => (
             <article key={area.id} className="space-y-3 rounded-xl border border-line bg-canvas p-4">
               <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 break-words font-semibold">{area.nombre}</h3><Badge tone={area.esta_activa ? "success" : "neutral"}>{area.esta_activa ? "Activa" : "Inactiva"}</Badge></div>
               {area.descripcion && <p className="whitespace-pre-wrap break-words text-sm text-muted">{area.descripcion}</p>}

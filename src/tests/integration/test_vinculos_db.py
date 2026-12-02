@@ -83,7 +83,7 @@ def solicitud_pago(did):
     return {
         "departamento_id": did,
         "banco": "YAPE",
-        "numero_operacion": "CON05-" + uuid4().hex,
+        "numero_operacion": f"{uuid4().int % 100000000:08d}",
         "fecha_operacion": datetime.now(UTC).date().isoformat(),
         "monto": "25.50",
     }
@@ -121,6 +121,8 @@ async def test_relaciones_mixtas_portal_real_y_operaciones_autorizadas(caso):
     )
     did = caso["unidades"][1]
     from src.tests.integration.test_pagos_db import imagen
+    from src.tests.pagos_db import cuota_pagable
+    await cuota_pagable(base, did, "25.50")
 
     assert (
         await client.post(
@@ -164,6 +166,21 @@ async def test_relaciones_mixtas_portal_real_y_operaciones_autorizadas(caso):
     )
     async with base.sessions() as db:
         assert len(list(await db.scalars(select(Reserva)))) == 1
+
+
+async def test_catalogo_estructura_expone_nombres_de_vinculos_activos(caso):
+    client, base = caso["client"], caso["base"]
+    await vincular(caso, A, 0, "PROPIETARIO_TITULAR")
+    await vincular(caso, B, 0, "INQUILINO")
+
+    response = await client.get(
+        f"/api/v1/condominios/{base.cid}/departamentos?activo=true",
+        headers=caso["admin"],
+    )
+
+    assert response.status_code == 200, response.text
+    unidad = next(d for d in response.json() if d["id"] == caso["unidades"][0])
+    assert unidad["personas_vinculadas"] == ["Lucía Fernández", "Ana Gómez (Solvente)"]
 
 
 @pytest.mark.parametrize("relacion", ["INQUILINO", "COPROPIETARIO"])

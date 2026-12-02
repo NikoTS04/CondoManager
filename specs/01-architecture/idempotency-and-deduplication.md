@@ -55,3 +55,11 @@ Retorna 409 Conflict         Retorna 200 OK
 Las tareas automáticas de corte de mora y emisión mensual incorporan una clave de ejecución idempotente basada en el periodo:
 - Clave de emisión: `EMISION_CUOTAS_{condominio_id}_{periodo}` (ej. `EMISION_CUOTAS_vb3_2026-10`).
 - Si la tarea se ejecuta dos veces por error del scheduler, la consulta verifica si ya existen registros en `cuotas_mantenimiento` para ese periodo y condominio, abortando inmediatamente la duplicación.
+# Corrección 0039 — cobertura e intentos independientes
+
+El [contrato de checkout](../05-api/pagos-proteccion-y-checkout.md) conserva
+hashes históricos. Número visible nuevo mantiene ceros y validación por canal;
+la clave UUID de reintento es independiente de la operación numérica.
+La identidad bancaria banco/número/fecha/contexto evita reuso con diferente
+monto. Además se bloquea la obligación cubierta por reportes activos, aunque
+cambien banco, operación, método o dispositivo. Cobertura no equivale a pago.

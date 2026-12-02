@@ -99,3 +99,22 @@ Escenario: Esquema incompleto no equivale a disponibilidad
   Entonces se recibe un error operativo 503 sin datos SQL internos
   Y no se devuelve un calendario libre ni se recurre a datos piloto
 ```
+
+## CON-47 — Cerrar un área con reservas confirmadas
+
+- **Dado** que un cierre afecta reservas confirmadas, **cuando** Junta lo confirma,
+  **entonces** se bloquea el intervalo, se cancelan las reservas, se aplica CON-46 y
+  se registra un aviso por titular con enlace a reservas. Repetir la confirmación
+  devuelve el mismo bloqueo y no duplica las cancelaciones ni los avisos.
+- **Dado** que las reservas afectadas cambian después de previsualizar,
+  **cuando** Junta confirma, **entonces** recibe la lista actualizada y no se
+  modifica el calendario hasta que confirme esa lista.
+- **Dado** un cierre inmediato, **cuando** Junta lo confirma, **entonces** el
+  servidor fija el inicio efectivo y distingue las reservas en curso. Auditor y
+  usuarios de otro condominio no pueden consultar la vista previa ni confirmar.
+# Cobros desde Pagos — incremento 02/12/2026
+
+Los escenarios de cobro aprobado y cancelación pagada se detallan en
+[pasarela simulada y reservas](pasarela-simulada-y-reservas.feature.md).
+Tarifas pendientes no bloquean nuevas reservas; cancelar pagada deja ajuste
+PENDIENTE sin transferencia externa y repetir no duplica ajustes.

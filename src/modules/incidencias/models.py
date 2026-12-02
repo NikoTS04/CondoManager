@@ -9,11 +9,13 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     LargeBinary,
     Numeric,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,6 +28,10 @@ class Incidencia(Base):
         UniqueConstraint(
             "condominio_id", "reportante_id", "clave_idempotencia", name="uq_incidencia_operacion"
         ),
+        CheckConstraint("alcance IN ('EDIFICIO','CONDOMINIO')", name="ck_incidencia_alcance"),
+        Index("ix_incidencias_abiertas_contexto", "condominio_id", "alcance", "creado_en",
+              postgresql_where=text(
+                  "estado IN ('REGISTRADO','ASIGNADO','EN_PROCESO','RESUELTO')")),
         CheckConstraint("version >= 1", name="ck_incidencia_version"),
         CheckConstraint(
             "(categoria_confirmada IS NULL) = (prioridad IS NULL)",
@@ -67,6 +73,7 @@ class Incidencia(Base):
     clave_idempotencia: Mapped[UUID]
     hash_solicitud: Mapped[str] = mapped_column(Text)
     ubicacion: Mapped[str] = mapped_column(Text)
+    alcance: Mapped[str] = mapped_column(Text, server_default="EDIFICIO", default="EDIFICIO")
     categoria: Mapped[str] = mapped_column(Text)
     descripcion: Mapped[str] = mapped_column(Text)
     urgencia: Mapped[str] = mapped_column(Text)
@@ -146,6 +153,18 @@ class ActualizacionIncidencia(Base):
         ),
         CheckConstraint("monto IS NULL OR monto >= 0", name="ck_actualizacion_monto"),
         CheckConstraint(
+            "(monto_repuesto IS NULL AND monto_mano_obra IS NULL) OR "
+            "(monto_repuesto IS NOT NULL AND monto_mano_obra IS NOT NULL AND "
+            "monto IS NOT NULL AND monto_repuesto >= 0 AND monto_mano_obra >= 0 AND "
+            "monto = monto_repuesto + monto_mano_obra AND tipo = 'COSTO')",
+            name="ck_actualizacion_costo_unico",
+        ),
+        Index(
+            "uq_incidencia_costo_unico", "incidencia_id", unique=True,
+            postgresql_where=text("monto_repuesto IS NOT NULL"),
+        ),
+        UniqueConstraint("incidencia_id", "clave_idempotencia", name="uq_actualizacion_clave"),
+        CheckConstraint(
             "estado_nuevo IS NULL OR estado_nuevo IN "
             "('REGISTRADO','ASIGNADO','EN_PROCESO','RESUELTO','CERRADO','RECHAZADO')",
             name="ck_actualizacion_estado",
@@ -163,6 +182,10 @@ class ActualizacionIncidencia(Base):
     publico: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     repuesto: Mapped[str | None] = mapped_column(Text)
     monto: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    monto_repuesto: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    monto_mano_obra: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    clave_idempotencia: Mapped[UUID | None]
+    hash_solicitud: Mapped[str | None] = mapped_column(Text)
     estado_anterior: Mapped[str | None] = mapped_column(Text)
     estado_nuevo: Mapped[str | None] = mapped_column(Text)
     evidencia: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)

@@ -50,6 +50,7 @@ class MoraDiariaService:
                 .where(
                     ComprobantePago.departamento_id == departamento.id,
                     ComprobantePago.cargos_incidencia_ids == [],
+                    ComprobantePago.reserva_ids == [],
                 )
                 .order_by(ComprobantePago.id)
             )

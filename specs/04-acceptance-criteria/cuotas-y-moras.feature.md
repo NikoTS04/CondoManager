@@ -1,5 +1,26 @@
 # Criterios de Aceptación: Cuotas, Pagos y Moras (BDD / Gherkin)
 
+Incremento 02/12/2026: Pagos ofrece cuotas, conceptos de incidencias y reservas,
+con métodos manual/simulado según [BDD](pasarela-simulada-y-reservas.feature.md).
+
+## Portal residente — pagos por selección
+
+```gherkin
+Escenario: Pago completo o en partes sin escribir importe
+  Dado cuotas pagables y cargos de incidencias de mi unidad
+  Cuando selecciono pago completo o algunas obligaciones de un grupo
+  Entonces el importe es la suma exacta de la selección y no es editable
+  Y veo los importes persistidos de ambos grupos
+  Y cada comprobante cubre un solo grupo
+  Y seleccionar cuotas no cambia la prelación al aprobar
+
+Escenario: Error y cambio de unidad
+  Dado una consulta pendiente o fallida
+  Entonces no se habilita un envío con un saldo estimado o falso cero
+  Cuando cambio de unidad
+  Entonces se descartan selección, confirmación y respuestas tardías anteriores
+```
+
 Ampliación objetivo pendiente de implementación y automatización:
 [prorrateo y mora diaria](prorrateo-mora-reportes.feature.md). Los escenarios de
 integración enlazados al final mantienen su contrato histórico hasta la adopción.

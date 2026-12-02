@@ -19,11 +19,11 @@ from src.modules.incidencias.schemas import (
 )
 
 
-def test_ubicacion_vacia_es_invalida():
+def test_la_ubicacion_la_genera_el_servidor():
     with pytest.raises(ValidationError) as error:
         CrearIncidencia(
             departamento_id=uuid4(),
-            ubicacion="  ",
+            ubicacion="Torre ajena",
             categoria="Iluminación",
             descripcion="Luminaria averiada",
             urgencia="MEDIA",

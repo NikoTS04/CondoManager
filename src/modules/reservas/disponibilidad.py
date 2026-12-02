@@ -4,15 +4,18 @@ from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 
 from fastapi import Depends
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db_session
 from src.core.errors import APIError
-from src.modules.reservas.schemas import HorarioOcupado
+from src.modules.reservas.models import BloqueoArea, Reserva
+from src.modules.reservas.schemas import HorarioOcupado, ReservaAgendaItem
 
 ZONA_LIMA = timezone(timedelta(hours=-5), name="America/Lima")
+DIAS_AGENDA_DEFECTO = 30
+DIAS_AGENDA_MAXIMO = 90
 
 
 def get_disponibilidad_repository(session: AsyncSession = Depends(get_db_session)):
@@ -97,6 +100,56 @@ class DisponibilidadRepository:
                 inicio = tramo_fin
         return ocupaciones
 
+    async def ocupaciones_rango(
+        self, condominio_id: UUID, area_ids: list[UUID], fecha_desde: date, fecha_hasta: date
+    ) -> tuple[list[dict], list[dict]]:
+        """Lee reservas confirmadas y bloqueos activos para las áreas accesibles en el rango."""
+        if not area_ids:
+            return [], []
+        try:
+            fecha_limite = (
+                fecha_hasta + timedelta(days=1) if fecha_hasta < date.max else fecha_hasta
+            )
+            reservas_res = await self.session.execute(
+                select(
+                    Reserva.area_id,
+                    Reserva.departamento_id,
+                    Reserva.fecha_reserva,
+                    Reserva.hora_inicio,
+                    Reserva.hora_fin,
+                    Reserva.zona_horaria,
+                ).where(
+                    Reserva.condominio_id == condominio_id,
+                    Reserva.area_id.in_(area_ids),
+                    Reserva.estado == "CONFIRMADA",
+                    Reserva.fecha_reserva.between(fecha_desde, fecha_limite),
+                )
+            )
+            reservas = [dict(fila) for fila in reservas_res.mappings()]
+
+            desde_lima = datetime.combine(fecha_desde, time(0, 0), ZONA_LIMA)
+            hasta_lima = (
+                datetime.combine(fecha_hasta + timedelta(days=1), time(0, 0), ZONA_LIMA)
+                if fecha_hasta < date.max
+                else datetime.combine(date.max, time(23, 59, 59), ZONA_LIMA)
+            )
+            bloqueos_res = await self.session.execute(
+                select(BloqueoArea.area_id, BloqueoArea.inicio, BloqueoArea.fin).where(
+                    BloqueoArea.area_id.in_(area_ids),
+                    BloqueoArea.activo.is_(True),
+                    BloqueoArea.inicio < hasta_lima.astimezone(timezone.utc),
+                    BloqueoArea.fin > desde_lima.astimezone(timezone.utc),
+                )
+            )
+            bloqueos = [dict(fila) for fila in bloqueos_res.mappings()]
+            return reservas, bloqueos
+        except SQLAlchemyError as exc:
+            raise APIError(
+                503,
+                "DISPONIBILIDAD_NO_DISPONIBLE",
+                "No se pudo consultar la agenda de espacios comunes. Intente nuevamente más tarde.",
+            ) from exc
+
 
 class DisponibilidadService:
     @staticmethod
@@ -105,6 +158,162 @@ class DisponibilidadService:
             raise APIError(
                 422, "FECHA_RESERVA_INVALIDA", "Seleccione hoy o una fecha futura en hora de Lima."
             )
+
+    @staticmethod
+    def resolver_rango_agenda(
+        fecha_desde: date | None, fecha_hasta: date | None
+    ) -> tuple[date, date]:
+        hoy = datetime.now(ZONA_LIMA).date()
+        desde = fecha_desde if fecha_desde is not None else hoy
+        if desde < hoy:
+            raise APIError(
+                422, "FECHA_RESERVA_INVALIDA", "Seleccione hoy o una fecha futura en hora de Lima."
+            )
+        if fecha_hasta is None:
+            limite = date.max - timedelta(days=DIAS_AGENDA_DEFECTO)
+            hasta = desde + timedelta(days=DIAS_AGENDA_DEFECTO) if desde <= limite else date.max
+        else:
+            hasta = fecha_hasta
+        if hasta < desde:
+            raise APIError(
+                422,
+                "RANGO_FECHAS_INVALIDO",
+                "La fecha final debe ser igual o posterior a la fecha inicial.",
+            )
+        if (hasta - desde).days > DIAS_AGENDA_MAXIMO:
+            raise APIError(
+                422,
+                "RANGO_FECHAS_INVALIDO",
+                f"El rango máximo de consulta es de {DIAS_AGENDA_MAXIMO} días.",
+            )
+        return desde, hasta
+
+    @staticmethod
+    def _partir_intervalo_lima(
+        inicio_lima: datetime,
+        fin_lima: datetime,
+        apertura: time,
+        cierre: time,
+        fecha_desde: date,
+        fecha_hasta: date,
+    ) -> list[tuple[date, str, str]]:
+        tramos: list[tuple[date, str, str]] = []
+        if inicio_lima >= fin_lima:
+            return tramos
+        dia_actual = max(inicio_lima.date(), fecha_desde)
+        dia_final = min(fin_lima.date(), fecha_hasta)
+        while dia_actual <= dia_final:
+            desde_dia = datetime.combine(dia_actual, apertura, ZONA_LIMA)
+            hasta_dia = datetime.combine(dia_actual, cierre, ZONA_LIMA)
+            ini = max(inicio_lima, desde_dia)
+            fin = min(fin_lima, hasta_dia)
+            if ini < fin:
+                ini = ini.replace(second=0, microsecond=0)
+                if fin.second or fin.microsecond:
+                    fin = min(
+                        fin.replace(second=0, microsecond=0) + timedelta(minutes=1), hasta_dia
+                    )
+                if ini < fin:
+                    tramos.append((dia_actual, ini.strftime("%H:%M:00"), fin.strftime("%H:%M:00")))
+            if dia_actual == date.max:
+                break
+            dia_actual += timedelta(days=1)
+        return tramos
+
+    @classmethod
+    def construir_agenda(
+        cls,
+        areas: list,
+        reservas: list[dict],
+        bloqueos: list[dict],
+        fecha_desde: date,
+        fecha_hasta: date,
+        departamentos_propios: set[str],
+    ) -> list[ReservaAgendaItem]:
+        """Normaliza reservas confirmadas y bloqueos a la agenda compartida en hora de Lima."""
+        por_area = {}
+        for area in areas:
+            apertura = (
+                time.fromisoformat(area.hora_apertura)
+                if isinstance(area.hora_apertura, str)
+                else area.hora_apertura
+            )
+            cierre = (
+                time.fromisoformat(area.hora_cierre)
+                if isinstance(area.hora_cierre, str)
+                else area.hora_cierre
+            )
+            por_area[area.id] = (area.nombre, apertura, cierre)
+
+        items: list[ReservaAgendaItem] = []
+        for reserva in reservas:
+            meta = por_area.get(reserva["area_id"])
+            if meta is None:
+                continue
+            area_nombre, apertura, cierre = meta
+            nombre_zona = reserva.get("zona_horaria") or "UTC"
+            if nombre_zona not in {"America/Lima", "UTC"}:
+                raise APIError(
+                    503,
+                    "DISPONIBILIDAD_NO_DISPONIBLE",
+                    "No se pudo interpretar el calendario. Intente consultar nuevamente más tarde.",
+                )
+            zona = ZONA_LIMA if nombre_zona == "America/Lima" else timezone.utc
+            inicio_lima = datetime.combine(
+                reserva["fecha_reserva"], reserva["hora_inicio"], zona
+            ).astimezone(ZONA_LIMA)
+            fin_lima = datetime.combine(
+                reserva["fecha_reserva"], reserva["hora_fin"], zona
+            ).astimezone(ZONA_LIMA)
+            es_propia = str(reserva["departamento_id"]) in departamentos_propios
+            for dia, hora_inicio, hora_fin in cls._partir_intervalo_lima(
+                inicio_lima, fin_lima, apertura, cierre, fecha_desde, fecha_hasta
+            ):
+                items.append(
+                    ReservaAgendaItem(
+                        area_id=reserva["area_id"],
+                        area_nombre=area_nombre,
+                        fecha_reserva=dia,
+                        hora_inicio=hora_inicio,
+                        hora_fin=hora_fin,
+                        tipo="RESERVA",
+                        es_propia=es_propia,
+                    )
+                )
+
+        for bloqueo in bloqueos:
+            meta = por_area.get(bloqueo["area_id"])
+            if meta is None:
+                continue
+            area_nombre, apertura, cierre = meta
+            inicio_lima = bloqueo["inicio"].astimezone(ZONA_LIMA)
+            fin_lima = bloqueo["fin"].astimezone(ZONA_LIMA)
+            for dia, hora_inicio, hora_fin in cls._partir_intervalo_lima(
+                inicio_lima, fin_lima, apertura, cierre, fecha_desde, fecha_hasta
+            ):
+                items.append(
+                    ReservaAgendaItem(
+                        area_id=bloqueo["area_id"],
+                        area_nombre=area_nombre,
+                        fecha_reserva=dia,
+                        hora_inicio=hora_inicio,
+                        hora_fin=hora_fin,
+                        tipo="BLOQUEO",
+                        es_propia=False,
+                    )
+                )
+
+        items.sort(
+            key=lambda item: (
+                item.fecha_reserva,
+                item.hora_inicio,
+                item.hora_fin,
+                item.area_nombre.lower(),
+                str(item.area_id),
+                item.tipo,
+            )
+        )
+        return items
 
     @staticmethod
     def horarios_ocupados(
@@ -154,7 +363,3 @@ class DisponibilidadService:
             )
             for inicio, fin in fusionados
         ]
-
-
-def get_disponibilidad_repository(session: AsyncSession = Depends(get_db_session)):
-    return DisponibilidadRepository(session)

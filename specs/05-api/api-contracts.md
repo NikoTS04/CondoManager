@@ -69,8 +69,12 @@ la solicitud y el estado operativo de cada decisión.
 
 ### Registro de incidencias (CON-53)
 
-`POST /incidencias` admite multipart con `departamento_id`, `ubicacion`,
-`categoria`, `descripcion`, `urgencia` y una `evidencia` opcional. Exige una
+Ampliación normativa: [selección de pagos, ubicación automática, alcance y
+confirmación de duplicados](portal-residente-pagos-incidencias.md).
+
+`POST /incidencias` admite multipart con `departamento_id`, `alcance`,
+`categoria`, `descripcion`, `urgencia`, `confirmar_duplicado` y `evidencia` opcional.
+La ubicación la genera el servidor; la respuesta incluye alcance. Exige una
 sesión de residente con vínculo activo y `Idempotency-Key` UUID. Devuelve 201
 con el reporte `REGISTRADO` y 200 al repetir los mismos datos con la misma clave.
 Reutilizar la clave con otros datos devuelve 409. Una foto PNG o JPEG inválida o
@@ -101,6 +105,35 @@ Reenviar el reporte de CON-53 devuelve el comprobante original de registro.
 
 ### Seguimiento y resolución de incidencias (CON-56)
 
+- **Contrato vigente de costo único:** la primera asignación admite multipart
+  (y JSON sin archivo para clientes existentes) con `version`, responsable,
+  `plazo`, `nota` opcional, `repuesto`, `monto_repuesto`, `monto_mano_obra` y
+  una `evidencia` opcional. Importes como cadenas decimales no negativas, hasta
+  2 decimales, suma dentro de `NUMERIC(12,2)`; ambos importes son obligatorios en
+  la primera asignación. Reasignar admite omitirlos y nunca cambia el costo.
+  `Idempotency-Key` incluye la huella del archivo. Evidencia inválida devuelve 422.
+- `GET /incidencias/{id}/costo-unico`: solo Junta/Auditor, devuelve `costo`
+  (desglose y total o null), `repartos` publicados y `requiere_regularizacion`.
+  No expone el sustento interno al residente.
+- `POST /incidencias/{id}/costo-unico` (multipart): regulariza un histórico
+  `ASIGNADO`/`EN_PROCESO` sin repartos mediante `version`, `repuesto`, ambos
+  importes y una evidencia opcional. Requiere `Idempotency-Key`; crea un único
+  costo, conserva el historial y no suma costos anteriores. 409 si ya hay cargos.
+- `POST /incidencias/{id}/resolucion/previsualizacion` (JSON): `metodo`
+  (`EQUITATIVA`/`POR_ALICUOTA`); devuelve el reparto y su huella, calculados en
+  servidor según alcance torre/condominio. Reutiliza el reparto si ya se publicó.
+- `POST /incidencias/{id}/resolucion` (multipart): `version`, `descripcion`,
+  `publico` opcional, una `evidencia` opcional, `metodo` y `huella` obligatorios
+  para un costo positivo aún no repartido. Rechaza `repuesto`, `monto` y otros
+  campos extra. Acepta `Idempotency-Key` UUID; si falta se deriva del ticket y su
+  versión. Desde `ASIGNADO` o `EN_PROCESO` guarda resolución, cargos y auditorías
+  atómicamente. Reintentar devuelve el resultado sin duplicar; clave distinta
+  sobre un ticket ya resuelto responde 409. Total cero o histórico ya repartido
+  no crea cargos. Una reapertura conserva el reparto original.
+
+Las siguientes reglas de **seguimiento histórico** conservan lectura y
+compatibilidad; no admiten escrituras en tickets con costo único:
+
 - `POST /incidencias/{incidencia_id}/seguimiento` (`ADMIN_JUNTA` del condominio,
   multipart): `version`, `comentario` (1–2000), `publico` (por defecto `true`),
   `repuesto` opcional y `monto` decimal opcional (`NUMERIC(12,2)`, sin `float`),
@@ -108,11 +141,8 @@ Reenviar el reporte de CON-53 devuelve el comprobante original de registro.
   el ticket estaba `ASIGNADO`, lo pasa a `EN_PROCESO`. Un archivo inválido se
   descarta con advertencia y el avance se conserva. Devuelve `201` y el DTO del
   ticket.
-- `POST /incidencias/{incidencia_id}/resolucion` (`ADMIN_JUNTA`, multipart):
-  `version`, `descripcion` (1–2000) y los mismos campos opcionales de costo y
-  evidencia. Solo aplica desde `EN_PROCESO`; en otro estado responde `409`.
-  Pasa el ticket a `RESUELTO`. El proveedor no puede invocar ninguna de estas
-  rutas.
+- La resolución histórica usa el contrato vigente anterior y no acepta nuevos
+  costos; si todavía no tiene cargos exige regularizar antes su costo único.
 - `GET /incidencias/{incidencia_id}/historial`: Junta y Auditor del condominio
   ven todas las actualizaciones, incluidos costos y sustentos; el residente ve
   solo las marcadas `publico: true` de su propio reporte. Devuelve `items` y
@@ -141,8 +171,7 @@ Reenviar el reporte de CON-53 devuelve el comprobante original de registro.
 
 ### Avisos de bloqueos e incidencias (contrato del Sprint 4)
 
-El contrato de CON-55 está implementado; el de CON-47 sigue siendo objetivo
-hasta que Brandon actualice OpenAPI. Eventos y claves:
+Eventos y claves:
 [catálogo](../03-contracts/events/domain-events-catalog.md).
 
 - `POST /incidencias/{incidencia_id}/asignacion` (CON-55; `ADMIN_JUNTA` del
@@ -157,6 +186,14 @@ hasta que Brandon actualice OpenAPI. Eventos y claves:
   Auditor solo lectura; Residente 403; otro condominio 404). Devuelve `items` con
   `asignacion_id`, `destinatario_tipo` (`RESIDENTE` | `PROVEEDOR`), `estado` y, si
   existe, `aviso_id`, `intentos`, `fecha_actualizacion` y `alerta_abierta`.
+- `POST /condominios/{cid}/areas/{aid}/bloqueos/previsualizar` recibe `inicio`
+  (nulo para «Desde ahora»), `fin` y `motivo` comunicable. Devuelve
+  `operacion_id`, intervalo y reservas afectadas. Solo Junta del condominio
+  y SuperAdmin pueden previsualizar y confirmar.
+- `POST .../bloqueos/confirmar` recibe los mismos campos, `operacion_id` y
+  `reservas_ids` revisados. Si cambia el conjunto, devuelve 409
+  `RESERVAS_AFECTADAS_CAMBIARON` y la vista vigente en `detalles.vista`.
+  Confirma o recupera el bloqueo y devuelve su resumen de avisos.
 - `GET /condominios/{cid}/areas/{aid}/bloqueos/{bid}/avisos` (CON-47; mismos
   permisos). Devuelve `reservas_canceladas`, `avisos_por_estado` y `items` por reserva.
 - `estado` es el de `notificaciones_logs` (`EN_COLA`, `ENVIADO`, `ENTREGADO`,
@@ -259,6 +296,17 @@ globales y la elevación por Junta están protegidos (403). Sin asignación: 404
 Cambios y auditoría son atómicos e invalidan sesiones anteriores; los no-op no.
 El listado administrativo añade `rol`, `rol_activo`, `es_superadmin` e incluye
 asignaciones revocadas. La concesión global de SuperAdmin continúa mediante CLI.
+
+`GET /condominios/{cid}/usuarios/candidatos` recibe `uso` (SALIENTE_INQUILINO,
+SALIENTE_JUNTA, ENTRANTE o ASIGNACION), búsqueda parcial `q` de nombre completo o correo,
+`offset` y `limit` (1–100, por defecto 25). Devuelve personas ordenadas por apellido,
+nombre e ID con `id`, `nombre`, `apellido`, `email`, `unidades` (departamento_id,
+edificio_nombre, numero, tipo_relacion). Excluye a la propia cuenta y a SuperAdmin.
+Solo ASIGNACION incluye identidades sin rol en el contexto. ASIGNACION y SALIENTE_JUNTA
+requieren SuperAdmin. Las unidades activas de otros condominios nunca forman parte del resultado.
+
+El perfil de sesión (`auth/login` y `auth/me`) incluye `condominio_nombre`, la etiqueta
+del contexto autorizado, o `null` para una sesión global sin condominio propio.
 
 ### Vínculos con departamentos (CON-05 / PROC-05)
 
@@ -470,6 +518,13 @@ positiva con dos posiciones y capacidad `NUMERIC(12,2)`; la moneda es `PEN` o
 `USD` y coincide con la del condominio; el vencimiento pertenece al periodo; y
 solo existe una fila por `(condominio_id, periodo)`.
 
+Selección por torre en Junta: el cliente envía `edificio_id` opcional al GET
+`/presupuestos/{id}/prorrateo` y usa la misma selección para fondos y exportación.
+La selección es de presentación: POST/PUT conservan todos los `items`, incluso
+los ocultos de otras torres, y la versión/aprobación continúa siendo global.
+Un ítem nuevo en una torre usa `DIRECTO_EDIFICIO` y su `edificio_id`; los gastos
+comunes se distinguen de los exclusivos. No se agrega `edificio_id` al presupuesto.
+
 | HTTP | `error_code` | Uso |
 | :---: | :--- | :--- |
 | `401` | `NO_AUTENTICADO` | Token ausente, inválido o expirado. |
@@ -484,6 +539,27 @@ registro persistido y solo continúa si `estado == APROBADO`. El cliente no pued
 reemplazar `monto_total` ni `fecha_vencimiento` durante la emisión.
 
 ### 2.3 Emisión de Cuotas (CON-11, Nicolás)
+
+#### Lectura administrativa por periodo
+
+`GET /cuotas/por-periodo?condominio_id={uuid}&periodo=YYYY-MM` permite a
+`SUPERADMIN`, `ADMIN_JUNTA` y `AUDITOR` consultar importes persistidos. Residente
+usa su estado de cuenta, no este listado. `condominio_id` es obligatorio para
+SuperAdmin y puede inferirse del contexto en los demás roles. Filtro opcional:
+`departamento_id`. La respuesta contiene `condominio_id`, `periodo`, `moneda`,
+`emitido`, `lote_id`, `fecha_emision`, `total_cuotas` y `cuotas`, con UUID de cuota,
+departamento/torre, número, coeficiente, `monto_total_exigible`, `monto_pagado`,
+`monto_pendiente` y `estado`. Los importes son cadenas decimales con dos posiciones.
+`total_cuotas` es el número del periodo completo, aun usando el filtro de unidad.
+
+El lote determina la emisión; cuotas históricas sin lote también bloquean una
+nueva emisión (`emitido=true`, metadatos de lote nulos). No se filtra por unidad
+activa: las cuotas emitidas conservan su visibilidad histórica. Sin lote ni cuotas
+se devuelve `emitido=false`, lista vacía y total cero. No se crea auditoría ni
+modifica dinero en esta lectura. Encabezados: `Cache-Control: private, no-store`
+y `Vary: Authorization`. Errores: 401, 403, 404 (condominio ausente), 422
+(periodo/contexto inválido). El cliente conserva `error_code` y `status` del POST
+para tratar `409 LOTE_YA_EMITIDO` como estado a consultar, no como nuevo intento.
 - **`POST /api/v1/cuotas/emitir-lote`**
   - *Descripción:* Genera las cuotas del mes para todas las unidades activas del condominio.
   - *Request Body:*
@@ -514,6 +590,16 @@ reemplazar `monto_total` ni `fecha_vencimiento` durante la emisión.
   - Transacción única con CON-10 y CON-13; evento durable en outbox.
 
 ### 2.4 Pagos — Anderson / CON-22 y CON-70; Brandon / CON-23
+
+Corrección 0039: [checkout, catálogo y cobertura](pagos-proteccion-y-checkout.md).
+Añade GET /pagos/canales, GET /pagos/coberturas y POST /pagos/en-linea con
+Idempotency-Key. Las guardas de cobertura son compartidas por todas las rutas.
+
+Incremento 02/12/2026: [pasarela simulada y pago de reservas](pasarela-simulada-y-reservas.md).
+`POST /pagos/pasarela-simulada` JSON genera plantilla privada EN_REVISION;
+`GET /pagos/reservas-pendientes` consulta tarifas sin cobro de la unidad autorizada.
+`reserva_ids` se añade a reporte manual; Comprobante expone origen y reservas.
+La aprobación crea CobroReserva atómico y la cancelación conserva ajuste PENDIENTE.
 
 Contrato completo, estados y errores: [pagos del Sprint 2](sprint-2-contratos.md#5-pagos--anderson-y-brandon-persistencia-con-70). Esquemas y campos obligatorios: [sprint-2.schemas.yaml](../03-contracts/openapi/sprint-2.schemas.yaml).
 
@@ -585,11 +671,12 @@ integración con CON-48/49 está en
 | `POST /condominios/{condominio_id}/egresos` | Junta escritura | JSON con concepto, descripción, justificación, importe solicitado, moneda, fecha del gasto y referencias opcionales; `201 BORRADOR`. No crea pago ni salida de caja. |
 | `GET /condominios/{condominio_id}/egresos/{egreso_id}` | Junta/Auditor contexto | Detalle, estado, versión, proveedor (campos de lectura), documentos, aprobaciones, pagos e historial. |
 | `PATCH /condominios/{condominio_id}/egresos/{egreso_id}` | Junta escritura | Solo `BORRADOR`, `version_esperada` obligatoria; `200`. Cambio de importe incrementa versión. |
-| `POST /condominios/{condominio_id}/egresos/{egreso_id}/documentos` | Junta escritura | Multipart `archivo`, `tipo`; CON-51 acepta `SUSTENTO` en egreso `BORRADOR`; `EVIDENCIA_PAGO` queda para CON-52. `201` con metadatos y UUID, no URL pública. |
+| `POST /condominios/{condominio_id}/egresos/{egreso_id}/documentos` | Junta escritura | Multipart `archivo`, `tipo`; `SUSTENTO` en `BORRADOR` o `EVIDENCIA_PAGO` en `APROBADO` o `PAGO_PARCIAL`. `201` con metadatos y UUID, no URL pública. |
 | `GET /condominios/{condominio_id}/egresos/{egreso_id}/documentos/{documento_id}` | Junta/Auditor contexto | Contenido inline privado, `Cache-Control: no-store`. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/presentar` | Junta escritura | `{version_esperada}`; exige sustento y política configurada; `200 PENDIENTE_APROBACION`. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/aprobaciones` | Junta escritura | `{decision: APROBAR|RECHAZAR, version_esperada, motivo?}`; rechazo requiere motivo; `200` historial/estado resultante. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/cancelar` | Junta escritura | `{version_esperada, motivo}`; solo sin pagos confirmados; `200 CANCELADO`. |
+| `POST /condominios/{condominio_id}/egresos/{egreso_id}/reabrir` | Junta escritura | `{version_esperada, motivo}`; devuelve a borrador con nueva versión y conserva las decisiones anteriores. |
 
 El request de creación acepta `concepto_id`, `proveedor_id?`, `contrato_id?`,
 `presupuesto_id?`, `item_presupuesto_id?`, `descripcion`, `justificacion`,
@@ -603,18 +690,19 @@ vinculan el gasto presupuestado: no alteran ni el snapshot aprobado ni caja.
 
 `GET /condominios/{condominio_id}/egresos/configuracion-aprobacion` devuelve
 `umbral: string|null`, `version`, `pagos_parciales_habilitados` y estado de
-configuración. Si aún no hay umbral, no se inventa uno: presentación/aprobación
+configuración. La versión es cero mientras no exista configuración. Si aún no hay umbral, no se inventa uno: presentación/aprobación
 responde `409 APROBACION_CONFIGURACION_REQUERIDA`.
 
 `PUT` sobre la misma ruta configura `umbral` explícito, `pagos_parciales_habilitados`
-(inicialmente `false`) y `version_esperada`; requiere rol administrativo existente,
-contexto y auditoría. La asignación final de administración de esta política debe
-ratificarse con Tesorería. No hay rol adicional.
+(inicialmente `false`) y `version_esperada`; requiere SuperAdmin o Junta
+de su condominio. La actualización queda auditada.
 
 Un registrador no puede aprobar su egreso (`403 REGISTRADOR_NO_PUEDE_APROBAR`).
 La decisión se vincula a versión e importe. La aprobación única requerida hasta
 el umbral deja estado `APROBADO`; sobre el umbral, la primera mantiene
 `PENDIENTE_APROBACION` y la siguiente, de otro actor, habilita `APROBADO`.
+Un aumento sobre el importe pactado también exige dos aprobaciones, incluso
+si el importe solicitado queda dentro del umbral.
 Rechazar conserva actor, motivo, importe y versión. Una aprobación repetida por el
 mismo actor/versión responde `409 APROBACION_DUPLICADA`.
 
@@ -625,7 +713,7 @@ mismo actor/versión responde `409 APROBACION_DUPLICADA`.
 | `GET /condominios/{condominio_id}/caja` | Junta/Auditor contexto | Cuentas, moneda, saldo derivado y movimientos paginados. |
 | `POST /condominios/{condominio_id}/caja/documentos` | Junta escritura | Multipart con evidencia privada de apertura; devuelve `documento_id`, sin URL pública. |
 | `GET /condominios/{condominio_id}/caja/documentos/{documento_id}` | Junta/Auditor contexto | Lectura privada inline de evidencia de apertura. |
-| `POST /condominios/{condominio_id}/caja/aperturas` | Junta escritura con permiso vigente | Alias/referencia no sensible de cuenta, saldo conciliado, moneda, fecha de corte, referencia de conciliación y `documento_id` de sustento; requiere `Idempotency-Key`; `201`. Sin apertura previa para esa cuenta. |
+| `POST /condominios/{condominio_id}/caja/aperturas` | SuperAdmin o Junta de su condominio | Alias/referencia no sensible de cuenta, saldo conciliado, moneda, fecha de corte, referencia de conciliación y `documento_id` de sustento; requiere `Idempotency-Key`; `201`. Sin apertura previa para esa cuenta. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/pagos` | Junta escritura | `Idempotency-Key`; cuenta, monto, fecha real, referencia bancaria y `documento_id` tipo `EVIDENCIA_PAGO`; `201` confirmado y movimiento único. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/pagos/intentos-fallidos` | Junta escritura | `Idempotency-Key`; cuenta, monto, fecha, referencia, motivo y evidencia opcional; conserva `FALLIDO` sin movimiento de caja. |
 | `POST /condominios/{condominio_id}/egresos/{egreso_id}/pagos/{pago_id}/reversos` | Junta escritura con permiso vigente | `Idempotency-Key` y motivo; inserta reverso compensatorio y conserva el pago original. |
@@ -853,7 +941,12 @@ resultado de cada job. Siempre 200; nunca expone URLs ni credenciales. Sin cach�
 `operacion` y `referencia_diagnostico`; las de job solo las ve SUPERADMIN. `limit`, `offset`,
 `estado`, `condominio_id`. Detalle: [notificaciones §9](../02-domains/03-notificaciones/spec.md)
 y [`monitoreo.paths.yaml`](../03-contracts/openapi/monitoreo.paths.yaml).
-# Incremento PROC-07: reparto por costo y pago dirigido
+# Compatibilidad PROC-07: reparto histórico por costo y pago dirigido
+
+Las rutas independientes siguientes solo publican costos históricos de tickets
+sin costo único. En el flujo vigente, el único costo se reparte mediante la
+resolución transaccional descrita en CON-56; intentar publicarlo por estas rutas
+responde 409. La consulta y los pagos de cargos publicados siguen disponibles.
 
 - `POST /incidencias/{iid}/costos/{actualizacion_id}/reparto/previsualizacion`:
   Junta del condominio; JSON `{alcance: TODOS|SELECCIONADOS,

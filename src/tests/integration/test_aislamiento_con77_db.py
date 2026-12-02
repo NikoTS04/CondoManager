@@ -147,6 +147,8 @@ async def escenario(api_pagos):
         },
     )
     assert presupuesto.status_code == 201, presupuesto.text
+    from src.tests.pagos_db import cuota_pagable
+    await cuota_pagable(base, unidad)
     pago = await solicitar(
         client,
         "POST",
@@ -155,7 +157,7 @@ async def escenario(api_pagos):
         data={
             "departamento_id": str(unidad),
             "banco": "BCP",
-            "numero_operacion": "CON77",
+            "numero_operacion": "000077",
             "fecha_operacion": "2026-10-15",
             "monto": "25.00",
         },

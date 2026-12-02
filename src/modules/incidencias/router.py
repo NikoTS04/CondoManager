@@ -1,13 +1,17 @@
+import json
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Header, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db_session
 from src.core.errors import APIError
 from src.core.security import get_current_user
+from src.modules.incidencias.categorias import CategoriaReporte
 from src.modules.incidencias.reparto import (
     ConfigurarReparto,
     PublicarReparto,
@@ -15,19 +19,23 @@ from src.modules.incidencias.reparto import (
     RepartosService,
 )
 from src.modules.incidencias.schemas import (
+    AlertasIncidenciasDTO,
     AsignacionDTO,
     AsignarIncidencia,
     BandejaAvisosDTO,
     BandejaIncidenciasDTO,
+    CategoriasIncidenciaDTO,
     CerrarAdministrativamente,
     ConfirmarIncidencia,
     CrearIncidencia,
     HistorialIncidenciasDTO,
     IncidenciaDTO,
+    PrevisualizarResolucion,
     ReabrirIncidencia,
     RegistrarResolucion,
     RegistrarSeguimiento,
     RegistroIncidenciaDTO,
+    RegularizarCosto,
     ReporteIncidenciaDTO,
     RevisarIncidencia,
 )
@@ -38,6 +46,85 @@ router = APIRouter(prefix="/incidencias", tags=["Incidencias"])
 Session = Annotated[AsyncSession, Depends(get_db_session)]
 SessionReparto = Annotated[AsyncSession, Depends(get_db_session, use_cache=False)]
 UsuarioActual = Annotated[dict, Depends(get_current_user)]
+
+
+async def leer_formulario(request: Request, modelo):
+    """Multipart estricto con un archivo; JSON se conserva para clientes sin foto."""
+    if request.headers.get("content-type", "").startswith("application/json"):
+        try:
+            datos = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise APIError(422, "DATOS_INVALIDOS", "El cuerpo JSON no es válido.") from exc
+    else:
+        formulario = await request.form()
+        if any(len(formulario.getlist(campo)) > 1 for campo in formulario):
+            raise APIError(422, "CAMPOS_REPETIDOS", "Cada campo admite un solo valor y una sola evidencia.")
+        datos = dict(formulario)
+        if isinstance(datos.get("version"), str) and datos["version"].isdigit():
+            datos["version"] = int(datos["version"])
+    try:
+        return modelo.model_validate(datos)
+    except ValidationError as exc:
+        raise RequestValidationError(exc.errors()) from exc
+
+
+async def formulario_asignacion(request: Request):
+    try:
+        yield await leer_formulario(request, AsignarIncidencia)
+    finally:
+        await request.close()
+
+
+async def formulario_resolucion(request: Request):
+    try:
+        yield await leer_formulario(request, RegistrarResolucion)
+    finally:
+        await request.close()
+
+
+async def formulario_costo(request: Request):
+    try:
+        yield await leer_formulario(request, RegularizarCosto)
+    finally:
+        await request.close()
+
+
+def contrato_formulario(modelo):
+    return {"requestBody": {"required": True, "content": {
+        "multipart/form-data": {"schema": modelo.model_json_schema()},
+        "application/json": {"schema": modelo.model_json_schema()},
+    }}}
+
+
+@router.get("/{incidencia_id}/costo-unico")
+async def consultar_costo_unico(
+    incidencia_id: UUID, response: Response, usuario: UsuarioActual, session: Session
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await IncidenciasService(session).consultar_costo(usuario, incidencia_id)
+
+
+@router.post("/{incidencia_id}/costo-unico", status_code=201, response_model=IncidenciaDTO,
+             openapi_extra=contrato_formulario(RegularizarCosto))
+async def regularizar_costo_unico(
+    incidencia_id: UUID,
+    solicitud: Annotated[RegularizarCosto, Depends(formulario_costo)],
+    clave: Annotated[UUID, Header(alias="Idempotency-Key")],
+    response: Response, usuario: UsuarioActual, session: Session,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await IncidenciasService(session).regularizar_costo(usuario, incidencia_id, solicitud, clave)
+
+
+@router.post("/{incidencia_id}/resolucion/previsualizacion", response_model=RepartoDTO)
+async def previsualizar_resolucion(
+    incidencia_id: UUID, solicitud: PrevisualizarResolucion,
+    response: Response, usuario: UsuarioActual, session: Session,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await IncidenciasService(session).previsualizar_resolucion(
+        usuario, incidencia_id, solicitud.metodo
+    )
 
 
 @router.post(
@@ -147,6 +234,27 @@ async def listar_mis_reportes(
     return await IncidenciasService(session).listar_propias(usuario, offset=offset, limit=limit)
 
 
+@router.get("/categorias", response_model=CategoriasIncidenciaDTO)
+async def listar_categorias(response: Response, usuario: UsuarioActual):
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Authorization"
+    return {"items": list(CategoriaReporte)}
+
+
+@router.get("/alertas", response_model=AlertasIncidenciasDTO)
+async def listar_alertas(
+    departamento_id: UUID,
+    response: Response,
+    usuario: UsuarioActual,
+    session: Session,
+    offset: Annotated[int, Query(ge=0, le=2_147_483_647)] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 50,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Authorization"
+    return await IncidenciasService(session).alertas(usuario, departamento_id, offset=offset, limit=limit)
+
+
 @router.get("/{incidencia_id}", response_model=IncidenciaDTO)
 async def consultar_incidencia(
     incidencia_id: UUID, response: Response, usuario: UsuarioActual, session: Session
@@ -172,10 +280,11 @@ async def revisar_incidencia(
     status_code=201,
     response_model=AsignacionDTO,
     responses={200: {"model": AsignacionDTO}},
+    openapi_extra=contrato_formulario(AsignarIncidencia),
 )
 async def asignar_incidencia(
     incidencia_id: UUID,
-    solicitud: AsignarIncidencia,
+    solicitud: Annotated[AsignarIncidencia, Depends(formulario_asignacion)],
     clave: Annotated[UUID, Header(alias="Idempotency-Key")],
     response: Response,
     usuario: UsuarioActual,
@@ -229,30 +338,21 @@ async def registrar_seguimiento(
     return incidencia
 
 
-@router.post("/{incidencia_id}/resolucion", status_code=201, response_model=IncidenciaDTO)
+@router.post("/{incidencia_id}/resolucion", status_code=201, response_model=IncidenciaDTO,
+             openapi_extra=contrato_formulario(RegistrarResolucion))
 async def registrar_resolucion(
     incidencia_id: UUID,
-    version: Annotated[int, Form(ge=1)],
-    descripcion: Annotated[str, Form(min_length=1, max_length=2000)],
+    solicitud: Annotated[RegistrarResolucion, Depends(formulario_resolucion)],
     response: Response,
     usuario: UsuarioActual,
     session: Session,
-    publico: Annotated[bool, Form()] = True,
-    repuesto: Annotated[str | None, Form(max_length=120)] = None,
-    monto: Annotated[str | None, Form()] = None,
-    evidencia: Annotated[UploadFile | None, File()] = None,
+    clave: Annotated[UUID | None, Header(alias="Idempotency-Key")] = None,
 ):
     incidencia, advertencia = await IncidenciasService(session).registrar_resolucion(
         usuario,
         incidencia_id,
-        RegistrarResolucion(
-            version=version,
-            descripcion=descripcion,
-            publico=publico,
-            repuesto=repuesto or None,
-            monto=Decimal(monto) if monto and monto.strip() else None,
-        ),
-        evidencia,
+        solicitud,
+        clave=clave,
     )
     response.headers["Cache-Control"] = "private, no-store"
     if advertencia:

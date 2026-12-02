@@ -1,4 +1,45 @@
 paths:
+  /incidencias/categorias:
+    get:
+      operationId: listarCategoriasIncidencia
+      tags: [Incidencias]
+      summary: Consultar categorías fijas de reporte
+      description: Catálogo único para nuevos reportes; conserva las categorías históricas.
+      responses:
+        '200':
+          description: Catálogo compartido de nuevas incidencias
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/CategoriaReporte'}}
+        '401': {$ref: './condomanager.openapi.yaml#/components/responses/Error401'}
+  /incidencias/alertas:
+    get:
+      operationId: listarAlertasIncidencias
+      tags: [Incidencias]
+      summary: Consultar metadatos abiertos de mi torre y todo el condominio
+      description: Solo unidades vinculadas; no expone contenido privado ni autoriza consultar detalles ajenos.
+      parameters:
+        - {name: departamento_id, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 2147483647, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 50}}
+      responses:
+        '200':
+          description: Avisos mínimos; no habilita detalle ni evidencia ajenos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hay_mas]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AlertaIncidencia'}}
+                  hay_mas: {type: boolean}
+        '401': {$ref: './condomanager.openapi.yaml#/components/responses/Error401'}
+        '403': {$ref: './condomanager.openapi.yaml#/components/responses/Error403'}
+        '422': {$ref: './condomanager.openapi.yaml#/components/responses/Error422'}
   /incidencias:
     get:
       operationId: listarIncidencias
@@ -42,11 +83,13 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [departamento_id, ubicacion, categoria, descripcion, urgencia]
+              additionalProperties: false
+              required: [departamento_id, categoria, descripcion, urgencia]
               properties:
                 departamento_id: {type: string, format: uuid}
-                ubicacion: {type: string, minLength: 1, maxLength: 160}
-                categoria: {type: string, minLength: 1, maxLength: 80}
+                alcance: {type: string, enum: [EDIFICIO, CONDOMINIO], default: EDIFICIO}
+                confirmar_duplicado: {type: boolean, default: false}
+                categoria: {$ref: '#/components/schemas/CategoriaReporte'}
                 descripcion: {type: string, minLength: 1, maxLength: 2000}
                 urgencia: {$ref: '#/components/schemas/Urgencia'}
                 evidencia: {type: string, format: binary, description: Foto JPEG o PNG de hasta 3 MiB.}
@@ -55,7 +98,7 @@ paths:
         '200': {$ref: '#/components/responses/Registro'}
         '401': {$ref: './condomanager.openapi.yaml#/components/responses/Error401'}
         '403': {$ref: './condomanager.openapi.yaml#/components/responses/Error403'}
-        '409': {description: Esta clave ya se utilizó con otro reporte.}
+        '409': {description: Clave reutilizada o INCIDENCIA_DUPLICADA sin confirmar; detalles.items contiene metadatos mínimos.}
         '422': {$ref: './condomanager.openapi.yaml#/components/responses/Error422'}
   /incidencias/mis-reportes:
     get:
@@ -147,7 +190,7 @@ paths:
     post:
       operationId: asignarIncidencia
       tags: [Incidencias]
-      summary: Asignar responsable y plazo a un ticket
+      summary: Asignar responsable, plazo y costo único a un ticket
       description: Guarda la asignación, el cambio de estado, la auditoría y los avisos en una sola transacción.
       parameters:
         - name: Idempotency-Key
@@ -157,6 +200,8 @@ paths:
       requestBody:
         required: true
         content:
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/AsignarConCosto'}
           application/json:
             schema:
               type: object
@@ -170,13 +215,16 @@ paths:
                 correo_proveedor: {type: string, maxLength: 320}
                 plazo: {type: string, format: date-time}
                 nota: {type: string, maxLength: 500}
+                repuesto: {type: string, maxLength: 120}
+                monto_repuesto: {type: string, pattern: '^[0-9]+(\.[0-9]{1,2})?$'}
+                monto_mano_obra: {type: string, pattern: '^[0-9]+(\.[0-9]{1,2})?$'}
       responses:
         '200': {description: Asignación previa recuperada por idempotencia, content: {application/json: {schema: {$ref: '#/components/schemas/AsignacionIncidencia'}}}}
         '201': {description: Asignación confirmada, content: {application/json: {schema: {$ref: '#/components/schemas/AsignacionIncidencia'}}}}
         '401': {$ref: './condomanager.openapi.yaml#/components/responses/Error401'}
         '403': {$ref: './condomanager.openapi.yaml#/components/responses/Error403'}
         '404': {description: El reporte no existe en el condominio autorizado.}
-        '409': {description: Clave reutilizada con otros datos, versión desactualizada o estado no asignable.}
+        '409': {description: 'Clave reutilizada con otros datos, versión desactualizada o estado no asignable.'}
         '422': {$ref: './condomanager.openapi.yaml#/components/responses/Error422'}
   /incidencias/{incidencia_id}/avisos:
     parameters:
@@ -236,8 +284,10 @@ paths:
     post:
       operationId: resolverIncidencia
       tags: [Incidencias]
-      summary: Registrar la resolución de una incidencia en proceso
-      description: Pasa el ticket a RESUELTO. Solo Junta del condominio puede invocarlo.
+      summary: Resolver y repartir el costo único de una incidencia
+      description: Desde ASIGNADO o EN_PROCESO. Resolución, reparto y auditoría atómicos; no admite nuevos costos. Reaperturas conservan cargos.
+      parameters:
+        - {name: Idempotency-Key, in: header, schema: {type: string, format: uuid}, description: Si se omite se deriva del ticket y versión.}
       requestBody:
         required: true
         content:
@@ -250,15 +300,81 @@ paths:
                 version: {type: integer, minimum: 1}
                 descripcion: {type: string, minLength: 1, maxLength: 2000}
                 publico: {type: boolean, default: true}
-                repuesto: {type: string, maxLength: 120}
-                monto: {type: string, pattern: '^[0-9]+(\.[0-9]{1,2})?$'}
+                metodo: {type: string, enum: [EQUITATIVA, POR_ALICUOTA]}
+                huella: {type: string, pattern: '^[a-f0-9]{64}$'}
                 evidencia: {type: string, format: binary}
       responses:
         '201': {description: Incidencia resuelta, content: {application/json: {schema: {$ref: '#/components/schemas/Incidencia'}}}}
         '401': {$ref: './condomanager.openapi.yaml#/components/responses/Error401'}
         '403': {$ref: './condomanager.openapi.yaml#/components/responses/Error403'}
         '404': {description: El reporte no existe en el condominio autorizado.}
-        '409': {description: Versión desactualizada o estado distinto de EN_PROCESO.}
+        '409': {description: 'Versión o vista previa desactualizada, estado no editable o histórico pendiente de regularización.'}
+        '422': {$ref: './condomanager.openapi.yaml#/components/responses/Error422'}
+  /incidencias/{incidencia_id}/costo-unico:
+    parameters:
+      - $ref: '#/components/parameters/IncidenciaId'
+    get:
+      operationId: consultarCostoUnicoIncidencia
+      tags: [Incidencias]
+      summary: Consultar costo privado y repartos publicados (Junta/Auditor)
+      responses:
+        '200':
+          description: Costo único o histórico pendiente de regularización
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [costo, repartos, requiere_regularizacion]
+                properties:
+                  costo: {oneOf: [{$ref: '#/components/schemas/ActualizacionIncidencia'}, {type: 'null'}]}
+                  repartos: {type: array, items: {$ref: './repartos-incidencias.paths.yaml#/components/schemas/Reparto'}}
+                  requiere_regularizacion: {type: boolean}
+        '403': {$ref: './condomanager.openapi.yaml#/components/responses/Error403'}
+        '404': {description: Ticket fuera de alcance.}
+    post:
+      operationId: regularizarCostoUnicoIncidencia
+      tags: [Incidencias]
+      summary: Confirmar explícitamente el costo único de un histórico sin cargos
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, monto_repuesto, monto_mano_obra]
+              properties:
+                version: {type: integer, minimum: 1}
+                repuesto: {type: string, maxLength: 120}
+                monto_repuesto: {type: string, pattern: '^[0-9]+(\.[0-9]{1,2})?$'}
+                monto_mano_obra: {type: string, pattern: '^[0-9]+(\.[0-9]{1,2})?$'}
+                evidencia: {type: string, format: binary}
+      responses:
+        '201': {description: Costo único registrado, content: {application/json: {schema: {$ref: '#/components/schemas/Incidencia'}}}}
+        '409': {description: 'Costo ya registrado, cargos publicados o versión/estado inválidos.'}
+        '422': {$ref: './condomanager.openapi.yaml#/components/responses/Error422'}
+  /incidencias/{incidencia_id}/resolucion/previsualizacion:
+    parameters:
+      - $ref: '#/components/parameters/IncidenciaId'
+    post:
+      operationId: previsualizarResolucionIncidencia
+      tags: [Incidencias]
+      summary: Previsualizar el reparto según torre o condominio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [metodo]
+              properties:
+                metodo: {type: string, enum: [EQUITATIVA, POR_ALICUOTA]}
+      responses:
+        '200': {description: Reparto exacto, content: {application/json: {schema: {$ref: './repartos-incidencias.paths.yaml#/components/schemas/Reparto'}}}}
+        '409': {description: Sin costo único o estado no resoluble.}
         '422': {$ref: './condomanager.openapi.yaml#/components/responses/Error422'}
   /incidencias/{incidencia_id}/historial:
     parameters:
@@ -428,16 +544,47 @@ components:
                   estado: {const: REGISTRADO}
                   advertencia_evidencia: {type: [string, 'null']}
   schemas:
+    AsignarConCosto:
+      type: object
+      additionalProperties: false
+      required: [version, plazo]
+      description: Ambos importes son obligatorios en la primera asignación; reasignar conserva el costo registrado.
+      properties:
+        version: {type: integer, minimum: 1}
+        responsable_usuario_id: {type: string, format: uuid}
+        responsable_proveedor_id: {type: string, format: uuid}
+        plazo: {type: string, format: date-time}
+        nota: {type: string, maxLength: 500}
+        repuesto: {type: string, maxLength: 120}
+        monto_repuesto: {type: string, pattern: '^[0-9]+(\.[0-9]{1,2})?$'}
+        monto_mano_obra: {type: string, pattern: '^[0-9]+(\.[0-9]{1,2})?$'}
+        evidencia: {type: string, format: binary, description: Una única imagen JPEG/PNG opcional de hasta 3 MiB.}
+    CategoriaReporte:
+      type: string
+      enum: [Iluminación, Ascensores, Plomería y filtraciones, Electricidad, Limpieza, Seguridad y portones, Áreas comunes, Otros]
+    AlertaIncidencia:
+      type: object
+      additionalProperties: false
+      required: [id, categoria, categoria_confirmada, ubicacion, alcance, estado, creado_en]
+      properties:
+        id: {type: string, format: uuid}
+        categoria: {type: string}
+        categoria_confirmada: {type: [string, 'null']}
+        ubicacion: {type: string}
+        alcance: {type: string, enum: [EDIFICIO, CONDOMINIO]}
+        estado: {type: string, enum: [REGISTRADO, ASIGNADO, EN_PROCESO, RESUELTO]}
+        creado_en: {type: string, format: date-time}
     Urgencia:
       type: string
       enum: [BAJA, MEDIA, ALTA, URGENTE]
     ReporteIncidencia:
       type: object
-      required: [id, departamento_id, ubicacion, categoria, descripcion, urgencia, creado_en, tiene_evidencia]
+      required: [id, departamento_id, ubicacion, alcance, categoria, descripcion, urgencia, creado_en, tiene_evidencia]
       properties:
         id: {type: string, format: uuid}
         departamento_id: {type: string, format: uuid}
         ubicacion: {type: string}
+        alcance: {type: string, enum: [EDIFICIO, CONDOMINIO]}
         categoria: {type: string}
         descripcion: {type: string}
         urgencia: {$ref: '#/components/schemas/Urgencia'}
@@ -491,6 +638,8 @@ components:
         publico: {type: boolean}
         repuesto: {type: [string, 'null']}
         monto: {type: [string, 'null'], pattern: '^[0-9]+(\.[0-9]{1,2})?$'}
+        monto_repuesto: {type: [string, 'null'], pattern: '^[0-9]+(\.[0-9]{1,2})?$'}
+        monto_mano_obra: {type: [string, 'null'], pattern: '^[0-9]+(\.[0-9]{1,2})?$'}
         estado_anterior: {type: [string, 'null']}
         estado_nuevo: {type: [string, 'null']}
         tiene_evidencia: {type: boolean}

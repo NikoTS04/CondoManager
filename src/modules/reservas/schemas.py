@@ -20,6 +20,20 @@ class HorarioOcupado(BaseModel):
     hora_fin: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]:00$")
 
 
+class ReservaAgendaItem(BaseModel):
+    """Turno ocupado visible para todos los residentes autorizados del condominio, sin datos privados."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    area_id: uuid.UUID
+    area_nombre: str
+    fecha_reserva: date
+    hora_inicio: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]:00$")
+    hora_fin: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]:00$")
+    tipo: Literal["RESERVA", "BLOQUEO"]
+    es_propia: bool = False
+
+
 class CrearReservaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -43,6 +57,7 @@ class ReservaResponseDTO(BaseModel):
     hora_inicio: time
     hora_fin: time
     costo_reserva: Decimal
+    estado_pago: Literal["PENDIENTE", "PAGADO", "NO_APLICA"] = "PENDIENTE"
     moneda: Literal["PEN", "USD"] = "PEN"
     zona_horaria: Literal["America/Lima", "UTC"] = "America/Lima"
     estado: str  # SOLICITADA, CONFIRMADA, RECHAZADA, CANCELADA, COMPLETADA

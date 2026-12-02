@@ -99,7 +99,10 @@ async def recorrido_parciales(client, base, preparar=True):
     parcial = await client.get(ruta(), headers=residente)
     assert parcial.status_code == 200, parcial.text
     await pagar("80.00")
-    await pagar("999.99", False)
+    # Un pendiente histórico conserva su lectura aunque la API nueva ya impide
+    # nuevos reportes sin deuda pagable.
+    from src.tests.pagos_db import reporte_historico
+    await reporte_historico(base, residente, "999.99", "2026-10-15", departamento_id=did("102"))
     final = await client.get(ruta(), headers=residente)
     assert final.status_code == 200, final.text
     return parcial.json(), final.json(), residente

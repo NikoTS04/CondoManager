@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type DragEvent } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent } from "react";
 import { FileText, UploadCloud, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -33,6 +33,12 @@ export function FileDropzone({
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const shownError = error || localError;
+
+  useEffect(() => {
+    // React no puede fijar el valor de un input file: al limpiar el estado desde
+    // fuera hay que vaciar el DOM para que la validación `required` también pase.
+    if (!file && inputRef.current) inputRef.current.value = "";
+  }, [file]);
 
   function choose(selected: File | null) {
     setLocalError(null);

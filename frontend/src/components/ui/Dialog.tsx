@@ -13,12 +13,13 @@ export interface DialogProps {
   children?: ReactNode;
   footer?: ReactNode;
   className?: string;
+  dismissible?: boolean;
 }
 
 /**
  * Diálogo modal sobre <dialog> nativo: foco atrapado, Esc cierra y el foco vuelve al disparador.
  */
-export function Dialog({ open, onClose, title, description, children, footer, className }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, className, dismissible = true }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -37,10 +38,10 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (dismissible) onClose();
       }}
       onClick={(event) => {
-        if (event.target === ref.current) onClose();
+        if (dismissible && event.target === ref.current) onClose();
       }}
       className={cn(
         "w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-line bg-surface p-0 text-ink shadow-lg backdrop:bg-slate-900/50",
@@ -63,6 +64,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
           onClick={onClose}
           className="-m-1 rounded-md p-1.5 text-muted hover:bg-slate-100 hover:text-ink"
           aria-label="Cerrar"
+          disabled={!dismissible}
         >
           <X className="h-5 w-5" aria-hidden />
         </button>
@@ -101,6 +103,7 @@ export function ConfirmDialog({
       open={open}
       onClose={onCancel}
       title={title}
+      dismissible={!loading}
       footer={
         <>
           <Button variant="secondary" onClick={onCancel} disabled={loading}>

@@ -5,11 +5,11 @@ import json
 from datetime import UTC, datetime
 from hashlib import sha256
 from urllib.parse import urljoin
-from uuid import UUID
+from uuid import UUID, uuid5
 from zoneinfo import ZoneInfo
 
 from fastapi import UploadFile
-from sqlalchemy import Select, and_, case, func, select
+from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 
@@ -23,14 +23,17 @@ from src.core.config import settings
 from src.core.errors import APIError
 from src.core.roles import RolUsuario
 from src.core.security import validar_sesion
+from src.modules.condominios.models import Departamento
 from src.modules.incidencias.estados import ESTADOS_ASIGNABLES, transicion_permitida
 from src.modules.incidencias.models import (
     ActualizacionIncidencia,
     AsignacionIncidencia,
     Incidencia,
 )
+from src.modules.incidencias.reparto_models import RepartoIncidencia
 from src.modules.incidencias.schemas import (
     ActualizacionDTO,
+    AlertaIncidenciaDTO,
     AsignarIncidencia,
     AvisoAsignacionDTO,
     CerrarAdministrativamente,
@@ -41,6 +44,7 @@ from src.modules.incidencias.schemas import (
     RechazarIncidencia,
     RegistrarResolucion,
     RegistrarSeguimiento,
+    RegularizarCosto,
     RevisarIncidencia,
 )
 from src.modules.notificaciones.avisos_contrato import (
@@ -55,9 +59,10 @@ from src.modules.pagos.repository import SQLAlchemyPagosRepository
 from src.modules.pagos.storage import VoucherStorage
 from src.modules.proveedores.models import Proveedor
 from src.modules.usuarios.repository import SQLAlchemyUsuariosRepository
-from src.shared.decimal_types import redondear_moneda
+from src.shared.decimal_types import Decimal, redondear_moneda
 
 MAX_EVIDENCIA = 3 * 1024 * 1024
+ESTADOS_ABIERTOS = ("REGISTRADO", "ASIGNADO", "EN_PROCESO", "RESUELTO")
 
 
 def contexto_junta(usuario: dict) -> UUID:
@@ -70,6 +75,7 @@ def estado_revision(incidencia: Incidencia) -> dict:
     return {
         "incidencia_id": str(incidencia.id),
         "estado_ticket": incidencia.estado,
+        "alcance": incidencia.alcance,
         "categoria_confirmada": incidencia.categoria_confirmada,
         "prioridad": incidencia.prioridad,
         "motivo_rechazo": incidencia.motivo_rechazo,
@@ -125,9 +131,139 @@ async def preparar_evidencia(
     return datos, mime, None
 
 
+async def evidencia_estricta(archivo):
+    datos, mime, advertencia = await preparar_evidencia(archivo)
+    if advertencia:
+        raise APIError(422, "EVIDENCIA_INVALIDA", advertencia)
+    return datos, mime
+
+
+def huella_operacion(solicitud, evidencia):
+    return sha256(json.dumps({
+        **solicitud.model_dump(mode="json"),
+        "evidencia_sha256": sha256(evidencia).hexdigest() if evidencia else None,
+    }, sort_keys=True).encode()).hexdigest()
+
+
 class IncidenciasService:
     def __init__(self, session: AsyncSession):
         self.session = session
+
+    async def _costo_unico(self, incidencia_id):
+        return await self.session.scalar(select(ActualizacionIncidencia).where(
+            ActualizacionIncidencia.incidencia_id == incidencia_id,
+            ActualizacionIncidencia.monto_repuesto.is_not(None),
+        ))
+
+    async def _repartos(self, incidencia_id):
+        return (await self.session.scalars(select(RepartoIncidencia).where(
+            RepartoIncidencia.incidencia_id == incidencia_id
+        ).order_by(RepartoIncidencia.creado_en, RepartoIncidencia.id))).all()
+
+    async def consultar_costo(self, usuario, incidencia_id):
+        contexto_lectura(usuario)
+        incidencia = await self.consultar(usuario, incidencia_id)
+        costo = await self._costo_unico(incidencia.id)
+        repartos = await self._repartos(incidencia.id)
+        return {
+            "costo": ActualizacionDTO.model_validate(costo) if costo else None,
+            "repartos": [{"id": r.id, **r.instantanea} for r in repartos],
+            "requiere_regularizacion": costo is None and not repartos
+            and incidencia.estado in ("ASIGNADO", "EN_PROCESO"),
+        }
+
+    def _nuevo_costo(self, incidencia, usuario, solicitud, evidencia, mime, **extras):
+        costo = ActualizacionIncidencia(
+            condominio_id=incidencia.condominio_id, incidencia_id=incidencia.id,
+            actor_id=UUID(str(usuario["sub"])), tipo="COSTO",
+            descripcion="Costo único de atención: repuesto y mano de obra.", publico=False,
+            repuesto=solicitud.repuesto or None,
+            monto_repuesto=redondear_moneda(solicitud.monto_repuesto),
+            monto_mano_obra=redondear_moneda(solicitud.monto_mano_obra),
+            monto=redondear_moneda(solicitud.monto_repuesto + solicitud.monto_mano_obra),
+            evidencia=evidencia, evidencia_mime=mime, **extras,
+        )
+        self.session.add(costo)
+        return costo
+
+    async def regularizar_costo(self, usuario, incidencia_id, solicitud: RegularizarCosto, clave):
+        vigente, incidencia = await self._incidencia_para_edicion(
+            usuario, incidencia_id, solicitud.version, "RESUELTO", comprobar_version=False
+        )
+        evidencia, mime = await evidencia_estricta(solicitud.evidencia)
+        huella = huella_operacion(solicitud, evidencia)
+        costo = await self._costo_unico(incidencia.id)
+        if costo:
+            if costo.clave_idempotencia == clave and costo.hash_solicitud == huella:
+                return incidencia
+            raise APIError(409, "COSTO_YA_REGISTRADO", "La incidencia ya tiene un costo único.")
+        if incidencia.version != solicitud.version:
+            raise APIError(409, "VERSION_DESACTUALIZADA", "Consulta la última versión de la incidencia.")
+        if await self._repartos(incidencia.id):
+            raise APIError(
+                409, "CARGOS_HISTORICOS_PUBLICADOS",
+                "Los cargos históricos se conservan; resuelve sin registrar otro costo.",
+            )
+        anterior = estado_revision(incidencia)
+        costo = self._nuevo_costo(
+            incidencia, usuario, solicitud, evidencia, mime,
+            clave_idempotencia=clave, hash_solicitud=huella,
+        )
+        incidencia.version += 1
+        await self.session.flush()
+        await SQLAlchemyPagosRepository(self.session).auditar(
+            vigente, incidencia.condominio_id, incidencia.departamento_id,
+            "REGULARIZACION_COSTO_INCIDENCIA", "COSTO_UNICO_CONFIRMADO_JUNTA", anterior,
+            {**estado_revision(incidencia), "costo": ActualizacionDTO.model_validate(costo).model_dump(mode="json")},
+        )
+        await self.session.commit()
+        return incidencia
+
+    async def previsualizar_resolucion(self, usuario, incidencia_id, metodo):
+        from src.modules.incidencias.reparto import RepartosService
+
+        contexto_junta(usuario)
+        incidencia = await self.consultar(usuario, incidencia_id)
+        if incidencia.estado not in ("ASIGNADO", "EN_PROCESO"):
+            raise APIError(409, "INCIDENCIA_NO_EDITABLE", "La incidencia no admite resolución.")
+        repartos = await self._repartos(incidencia.id)
+        if repartos:
+            return {"id": repartos[0].id, **repartos[0].instantanea}
+        costo = await self._costo_unico(incidencia.id)
+        if costo is None:
+            raise APIError(409, "COSTO_PENDIENTE", "Confirma el costo único antes de resolver.")
+        return await RepartosService(self.session).preview_resolucion(incidencia, costo, metodo)
+
+    def _consulta_alertas(self, cid, edificio_id, *, solo_general=False, categoria=None):
+        alcance = Incidencia.alcance == "CONDOMINIO"
+        if not solo_general:
+            alcance = or_(alcance, and_(
+                Incidencia.alcance == "EDIFICIO", Departamento.edificio_id == edificio_id
+            ))
+        consulta = select(Incidencia).join(
+            Departamento, Incidencia.departamento_id == Departamento.id
+        ).where(
+            Incidencia.condominio_id == cid, Incidencia.estado.in_(ESTADOS_ABIERTOS), alcance
+        )
+        if categoria is not None:
+            consulta = consulta.where(or_(
+                Incidencia.categoria == categoria, Incidencia.categoria_confirmada == categoria
+            ))
+        return consulta.order_by(Incidencia.creado_en.desc(), Incidencia.id.desc())
+
+    async def alertas(self, usuario, did, *, offset=0, limit=50):
+        if usuario["rol"] != RolUsuario.RESIDENTE:
+            denegar("Solo el residente puede consultar avisos de su torre.")
+        cid = contexto_consulta(usuario)
+        autorizar_departamento(usuario, did, cid)
+        unidad = await SQLAlchemyUsuariosRepository(self.session).departamento(cid, did)
+        if unidad is None or not unidad[0].activo:
+            denegar("El departamento debe estar activo en tu condominio.")
+        filas = list(await self.session.scalars(
+            self._consulta_alertas(cid, unidad[1].id).offset(offset).limit(limit + 1)
+        ))
+        return {"items": [AlertaIncidenciaDTO.model_validate(i) for i in filas[:limit]],
+                "hay_mas": len(filas) > limit}
 
     async def registrar(
         self, usuario: dict, formulario: CrearIncidencia, clave: UUID
@@ -139,8 +275,8 @@ class IncidenciasService:
         did = formulario.departamento_id
         autorizar_departamento(usuario, did, cid, escritura=True)
 
-        datos = formulario.model_dump(mode="json", exclude={"evidencia"})
-        if any("\x00" in datos[campo] for campo in ("ubicacion", "categoria", "descripcion")):
+        datos = formulario.model_dump(mode="json", exclude={"evidencia", "confirmar_duplicado"})
+        if any("\x00" in datos[campo] for campo in ("categoria", "descripcion")):
             raise APIError(422, "DATOS_INVALIDOS", "Revise el texto ingresado.")
         evidencia, mime, advertencia = await preparar_evidencia(formulario.evidencia)
         huella = sha256(
@@ -178,13 +314,27 @@ class IncidenciasService:
                 )
             return anterior, advertencia, False
 
+        duplicados = list(await self.session.scalars(self._consulta_alertas(
+            cid, unidad[1].id, solo_general=formulario.alcance == "CONDOMINIO",
+            categoria=formulario.categoria,
+        ).limit(10)))
+        if duplicados and not formulario.confirmar_duplicado:
+            raise APIError(409, "INCIDENCIA_DUPLICADA",
+                           "Ya existe un reporte abierto similar. Revísalo y confirma si deseas continuar.",
+                           {"items": [AlertaIncidenciaDTO.model_validate(i).model_dump(mode="json")
+                                      for i in duplicados]})
+        departamento, edificio = unidad
+        ubicacion = "Todo el condominio" if formulario.alcance == "CONDOMINIO" else (
+            f"{edificio.nombre_bloque} · Piso {departamento.piso} · Dpto {departamento.numero}"
+        )
         incidencia = Incidencia(
             condominio_id=cid,
             reportante_id=uid,
             departamento_id=did,
             clave_idempotencia=clave,
             hash_solicitud=huella,
-            ubicacion=formulario.ubicacion,
+            ubicacion=ubicacion,
+            alcance=formulario.alcance,
             categoria=formulario.categoria,
             descripcion=formulario.descripcion,
             urgencia=formulario.urgencia,
@@ -204,6 +354,9 @@ class IncidenciasService:
             {
                 "incidencia_id": str(incidencia.id),
                 "estado_ticket": incidencia.estado,
+                "alcance": incidencia.alcance,
+                "ubicacion": incidencia.ubicacion,
+                "duplicado_confirmado": bool(duplicados) and formulario.confirmar_duplicado,
                 "tiene_evidencia": incidencia.tiene_evidencia,
                 "avisos_encolados": avisos,
             },
@@ -336,12 +489,8 @@ class IncidenciasService:
         if incidencia is None:
             raise APIError(404, "INCIDENCIA_NO_ENCONTRADA", "La incidencia no está disponible.")
 
-        huella = sha256(
-            json.dumps(
-                {**solicitud.model_dump(mode="json"), "incidencia_id": str(incidencia.id)},
-                sort_keys=True,
-            ).encode()
-        ).hexdigest()
+        evidencia, mime = await evidencia_estricta(solicitud.evidencia)
+        huella = huella_operacion(solicitud, evidencia)
         previa = await self.session.scalar(
             select(AsignacionIncidencia).where(
                 AsignacionIncidencia.condominio_id == cid,
@@ -368,6 +517,26 @@ class IncidenciasService:
             )
         if solicitud.plazo <= datetime.now(UTC):
             raise APIError(422, "PLAZO_INVALIDO", "El plazo debe ser una fecha futura.")
+
+        costo = await self._costo_unico(incidencia.id)
+        if costo is None and incidencia.asignacion_actual_id is None:
+            if solicitud.monto_repuesto is None:
+                raise APIError(422, "COSTO_OBLIGATORIO", "Indica repuesto y mano de obra; usa 0.00 si no aplica.")
+            costo = self._nuevo_costo(
+                incidencia, usuario, solicitud, evidencia, mime,
+                estado_anterior=incidencia.estado, estado_nuevo="ASIGNADO",
+            )
+        elif costo is not None:
+            if evidencia is not None or (
+                solicitud.repuesto is not None and (solicitud.repuesto or None) != costo.repuesto
+            ) or (solicitud.monto_repuesto is not None and (
+                solicitud.monto_repuesto != costo.monto_repuesto
+                or solicitud.monto_mano_obra != costo.monto_mano_obra
+                or (solicitud.repuesto or None) != costo.repuesto
+            )):
+                raise APIError(409, "COSTO_INMUTABLE", "Reasignar conserva el costo y su evidencia.")
+        elif solicitud.monto_repuesto is not None or evidencia is not None or solicitud.repuesto:
+            raise APIError(409, "COSTO_PENDIENTE", "Regulariza el costo del histórico desde su resumen.")
 
         if solicitud.responsable_usuario_id is not None:
             responsable = await identidad.por_id(solicitud.responsable_usuario_id)
@@ -444,6 +613,7 @@ class IncidenciasService:
                 **estado_revision(incidencia),
                 "asignacion_id": str(asignacion.id),
                 "avisos_encolados": avisos,
+                "costo": ActualizacionDTO.model_validate(costo).model_dump(mode="json") if costo else None,
             },
         )
         await self.session.commit()
@@ -589,7 +759,8 @@ class IncidenciasService:
         return {"items": items, "hay_mas": len(asignaciones) > limit}
 
     async def _incidencia_para_edicion(
-        self, usuario: dict, incidencia_id: UUID, version: int, destino: str
+        self, usuario: dict, incidencia_id: UUID, version: int, destino: str,
+        *, comprobar_version=True,
     ) -> tuple[dict, Incidencia]:
         cid = contexto_junta(usuario)
         identidad = SQLAlchemyUsuariosRepository(self.session)
@@ -607,7 +778,7 @@ class IncidenciasService:
             raise APIError(
                 409, "INCIDENCIA_NO_EDITABLE", "El estado actual no permite esta actualización."
             )
-        if incidencia.version != version:
+        if comprobar_version and incidencia.version != version:
             raise APIError(
                 409, "VERSION_DESACTUALIZADA", "El reporte cambió. Consulta la última versión."
             )
@@ -623,6 +794,8 @@ class IncidenciasService:
         vigente, incidencia = await self._incidencia_para_edicion(
             usuario, incidencia_id, solicitud.version, "EN_PROCESO"
         )
+        if await self._costo_unico(incidencia.id) is not None:
+            raise APIError(409, "COSTO_UNICO_REGISTRADO", "El costo ya está registrado. Continúa con la resolución.")
         if any("\x00" in campo for campo in (solicitud.comentario, solicitud.repuesto or "")):
             raise APIError(422, "DATOS_INVALIDOS", "Revise el texto ingresado.")
         evidencia, mime, advertencia = await preparar_evidencia(archivo)
@@ -669,13 +842,53 @@ class IncidenciasService:
         incidencia_id: UUID,
         solicitud: RegistrarResolucion,
         archivo=None,
+        clave: UUID | None = None,
     ) -> tuple[Incidencia, str | None]:
-        vigente, incidencia = await self._incidencia_para_edicion(
-            usuario, incidencia_id, solicitud.version, "RESUELTO"
-        )
-        if any("\x00" in campo for campo in (solicitud.descripcion, solicitud.repuesto or "")):
+        from src.modules.incidencias.reparto import RepartosService
+
+        cid = contexto_junta(usuario)
+        identidad = SQLAlchemyUsuariosRepository(self.session)
+        if await identidad.contexto(cid, bloquear=True) is None:
+            denegar()
+        vigente = await validar_sesion(usuario, identidad)
+        incidencia = await self.session.scalar(select(Incidencia).where(
+            Incidencia.id == incidencia_id, Incidencia.condominio_id == cid
+        ).with_for_update())
+        if incidencia is None:
+            raise APIError(404, "INCIDENCIA_NO_ENCONTRADA", "La incidencia no está disponible.")
+        evidencia, mime = await evidencia_estricta(archivo or solicitud.evidencia)
+        clave = clave or uuid5(incidencia_id, f"resolucion:{solicitud.version}")
+        huella = huella_operacion(solicitud, evidencia)
+        previa = await self.session.scalar(select(ActualizacionIncidencia).where(
+            ActualizacionIncidencia.incidencia_id == incidencia.id,
+            ActualizacionIncidencia.clave_idempotencia == clave,
+        ))
+        if previa:
+            if previa.hash_solicitud != huella or previa.estado_nuevo != "RESUELTO":
+                raise APIError(409, "CLAVE_IDEMPOTENCIA_REUTILIZADA", "La clave pertenece a otra operación.")
+            return incidencia, None
+        if not transicion_permitida(incidencia.estado, "RESUELTO"):
+            raise APIError(409, "INCIDENCIA_NO_EDITABLE", "El estado no admite resolución.")
+        if incidencia.version != solicitud.version:
+            raise APIError(409, "VERSION_DESACTUALIZADA", "El reporte cambió. Consulta la última versión.")
+        if "\x00" in solicitud.descripcion:
             raise APIError(422, "DATOS_INVALIDOS", "Revise el texto ingresado.")
-        evidencia, mime, advertencia = await preparar_evidencia(archivo)
+        costo = await self._costo_unico(incidencia.id)
+        repartos = await self._repartos(incidencia.id)
+        if costo is None and not repartos:
+            raise APIError(409, "COSTO_PENDIENTE", "Confirma el costo único antes de resolver.")
+        if repartos and solicitud.metodo and any(r.metodo != solicitud.metodo for r in repartos):
+            raise APIError(409, "REPARTO_INMUTABLE", "La incidencia conserva su reparto publicado.")
+        if costo is not None and costo.monto > Decimal("0.00") and not repartos:
+            if solicitud.metodo is None or solicitud.huella is None:
+                raise APIError(422, "REPARTO_OBLIGATORIO", "Elige el método y previsualiza el reparto.")
+            servicio = RepartosService(self.session)
+            preview = await servicio.preview_resolucion(incidencia, costo, solicitud.metodo)
+            if preview["huella"] != solicitud.huella:
+                raise APIError(409, "REPARTO_DESACTUALIZADO", "Previsualiza de nuevo antes de confirmar.")
+            await servicio.guardar_reparto(
+                vigente, incidencia.id, costo.id, preview, uuid5(incidencia.id, str(clave)), huella
+            )
         anterior = estado_revision(incidencia)
         estado_anterior = incidencia.estado
         incidencia.estado = "RESUELTO"
@@ -684,11 +897,11 @@ class IncidenciasService:
             condominio_id=incidencia.condominio_id,
             incidencia_id=incidencia.id,
             actor_id=UUID(str(usuario["sub"])),
-            tipo="COSTO" if solicitud.monto is not None else "COMENTARIO",
+            tipo="CAMBIO_ESTADO",
             descripcion=solicitud.descripcion,
             publico=solicitud.publico,
-            repuesto=solicitud.repuesto,
-            monto=redondear_moneda(solicitud.monto) if solicitud.monto is not None else None,
+            clave_idempotencia=clave,
+            hash_solicitud=huella,
             estado_anterior=estado_anterior,
             estado_nuevo=incidencia.estado,
             evidencia=evidencia,
@@ -706,11 +919,12 @@ class IncidenciasService:
             {
                 **estado_revision(incidencia),
                 "actualizacion_id": str(actualizacion.id),
-                "monto": str(actualizacion.monto) if actualizacion.monto else None,
+                "costo_unico_id": str(costo.id) if costo else None,
+                "total": str(costo.monto) if costo else None,
             },
         )
         await self.session.commit()
-        return incidencia, advertencia
+        return incidencia, None
 
     async def historial(
         self, usuario: dict, incidencia_id: UUID, *, offset: int, limit: int

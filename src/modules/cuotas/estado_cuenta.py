@@ -155,6 +155,8 @@ def proyectar_cuenta(
     destinos=(),
 ):
     """No escribe ni reconstruye el motor. Una diferencia real no se tapa con un ajuste."""
+    # Las reservas se pagan como grupo separado y no generan crédito de cuotas.
+    pagos = [p for p in pagos if not getattr(p, "reserva_ids", [])]
     cuotas_por_id = {c.id: c for c in cuotas}
     aprobados = {p.id: p for p in pagos if p.estado == "APROBADO"}
     por_reparto = {r.id: r for r in repartos}

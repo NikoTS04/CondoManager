@@ -11,6 +11,11 @@
 
 ## 2. Propósito y Límites del Dominio
 
+Incremento 02/12/2026: [pasarela simulada y cobros de reservas](../../05-api/pasarela-simulada-y-reservas.md).
+La plantilla es evidencia de simulación, siempre con revisión Junta; no sustituye
+el upload manual. Reservas son un tercer grupo dirigido ajeno a la prelación,
+reconstrucción de mora y saldo de cuotas/incidencias.
+
 CON-25/26/27/28 consolidan el motor existente según el
 [contrato Sprint 3](../../05-api/pagos-sprint-3.md), con recibo recuperable,
 conservación monetaria, estados acordados de parcial y origen del excedente.

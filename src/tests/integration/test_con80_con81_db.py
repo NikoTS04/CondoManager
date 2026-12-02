@@ -73,6 +73,8 @@ async def test_dos_procesos_comparten_reserva_cancelacion_y_reinicio(api_usuario
 async def test_dos_procesos_comparten_pago_y_aviso_persistidos(api_pagos):
     client, base = api_pagos
     auth = await login(client, "residente102@villabonita3.pe", "Residente123!")
+    from src.tests.pagos_db import cuota_pagable, did
+    await cuota_pagable(base, did("102"), "170.00")
     pago = await reportar(client, auth, numero="102")
     assert pago.status_code == 202
     reserva = await client.post("/api/v1/reservas", headers=auth, json=turno(base, AREA))

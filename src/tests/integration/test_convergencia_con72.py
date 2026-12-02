@@ -414,7 +414,7 @@ async def test_limite_exacto_y_tipo_real_no_dependen_del_nombre(api_pagos):
     data = {
         "departamento_id": str(did()),
         "banco": " b c p ",
-        "numero_operacion": " 000 1 ",
+        "numero_operacion": "000001",
         "fecha_operacion": "2026-10-15",
         "monto": "0.01",
     }
@@ -437,7 +437,7 @@ async def test_limite_exacto_y_tipo_real_no_dependen_del_nombre(api_pagos):
     )
     async with base.sessions() as db:
         c = await db.get(ComprobantePago, UUID(recibido["comprobante_id"]))
-        assert c.banco_origen == "BCP" and c.numero_operacion == "1"
+        assert c.banco_origen == "BCP" and c.numero_operacion == "000001"
         archivo = await db.get(ArchivoVoucher, c.url_voucher)
         assert archivo.content_type == "image/png" and archivo.size_bytes == 5242880
 
@@ -476,7 +476,7 @@ async def test_commit_confirmado_con_respuesta_perdida_no_borra_evidencia(api_pa
     request = ReportarPagoRequest(
         departamento_id=did(),
         banco="BCP",
-        numero_operacion="commit-incierto",
+        numero_operacion="999998",
         fecha_operacion="2026-10-15",
         monto="170.00",
     )
@@ -496,7 +496,7 @@ async def test_commit_confirmado_con_respuesta_perdida_no_borra_evidencia(api_pa
     await limpiar_pendientes(base.sessions, ahora=datetime.now(UTC) + timedelta(days=2))
     assert VoucherStorage().ruta(pago.url_voucher).exists()
     reintento = respuesta(
-        await reportar(client, usuario, operacion="commit-incierto"), 200, "ComprobanteRecibido"
+        await reportar(client, usuario, operacion="999998"), 200, "ComprobanteRecibido"
     )
     assert reintento["comprobante_id"] == str(pago.id)
 

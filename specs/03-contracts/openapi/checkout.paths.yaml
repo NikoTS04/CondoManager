@@ -1,0 +1,96 @@
+schemas:
+  Cobertura:
+    type: object
+    additionalProperties: false
+    required: [tipo, obligacion_id, comprobante_id, estado, conflicto]
+    properties:
+      tipo: {type: string, enum: [CUOTAS, INCIDENCIAS, RESERVAS]}
+      obligacion_id: {type: string, format: uuid}
+      comprobante_id: {type: string, format: uuid}
+      estado: {type: string, enum: [EN_REVISION, OBSERVADO]}
+      conflicto: {type: boolean}
+paths:
+  canales:
+    get:
+      operationId: listarCanalesPago
+      summary: Catálogo central de longitudes de operación
+      description: Defaults del proyecto configurables por banco; Yape y Plin usan ocho dígitos.
+      tags: [Pagos y Conciliación]
+      responses:
+        '200':
+          description: Formatos para nuevos reportes manuales y checkout.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [codigo, nombre, longitudes, patron, ayuda]
+                  properties:
+                    codigo: {type: string}
+                    nombre: {type: string}
+                    longitudes: {type: array, items: {type: integer, minimum: 1, maximum: 50}}
+                    patron: {type: string}
+                    ayuda: {type: string}
+        '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+  coberturas:
+    get:
+      operationId: consultarCoberturaPagos
+      summary: Cobertura pendiente de revisión de una unidad autorizada
+      description: Incluye superposiciones históricas sin borrar ni decidir comprobantes; privado no-store.
+      tags: [Pagos y Conciliación]
+      parameters:
+        - {name: departamento_id, in: query, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Un bloqueo de cuotas por unidad o cobertura individual de incidencias/reservas.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [departamento_id, coberturas]
+                properties:
+                  departamento_id: {type: string, format: uuid}
+                  coberturas: {type: array, items: {$ref: '#/schemas/Cobertura'}}
+        '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '503': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+  checkout:
+    post:
+      operationId: registrarPagoEnLinea
+      summary: Registrar una solicitud con operación numérica automática y revisión Junta
+      description: Misma cobertura entre canales/métodos; clave de intento independiente del número de operación.
+      tags: [Pagos y Conciliación]
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [departamento_id, banco, fecha_operacion, monto]
+              properties:
+                departamento_id: {type: string, format: uuid}
+                banco: {type: string, enum: [YAPE, PLIN, BCP, INTERBANK, BBVA, SCOTIABANK]}
+                fecha_operacion: {type: string, format: date}
+                monto: {$ref: './sprint-2.schemas.yaml#/schemas/DineroPositivo'}
+                cargos_incidencia_ids: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, format: uuid}}
+                reserva_ids: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, format: uuid}}
+      responses:
+        '202':
+          description: Solicitud persistida en revisión con operación numérica.
+          content:
+            application/json:
+              schema: {$ref: './sprint-2.schemas.yaml#/schemas/ComprobanteRecibido'}
+        '200':
+          description: Reintento equivalente; mismo comprobante y operación.
+          content:
+            application/json:
+              schema: {$ref: './sprint-2.schemas.yaml#/schemas/ComprobanteRecibido'}
+        '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '409': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '422': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '503': {$ref: './sprint-2.paths.yaml#/responses/Error'}

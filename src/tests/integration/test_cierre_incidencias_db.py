@@ -13,17 +13,15 @@ from src.tests.integration.test_incidencias_db import (
     RUTA,
     residente,
 )
-from src.tests.integration.test_seguimiento_incidencias_db import avance, resolucion
+from src.tests.integration.test_seguimiento_incidencias_db import resolucion
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.postgres]
 
 
 async def reportar_y_resolver(client, headers):
     iid, _ = await reportar_y_asignar(client, headers)
-    avanzada = await client.post(f"{RUTA}/{iid}/seguimiento", headers=headers, files=avance(2))
-    assert avanzada.status_code == 201, avanzada.text
     resuelta = await client.post(
-        f"{RUTA}/{iid}/resolucion", headers=headers, files=resolucion(avanzada.json()["version"])
+        f"{RUTA}/{iid}/resolucion", headers=headers, files=resolucion(2)
     )
     assert resuelta.status_code == 201, resuelta.text
     return iid, resuelta.json()["version"]
@@ -176,14 +174,8 @@ async def test_tras_reabrir_se_puede_resolver_y_cerrar_nuevamente(api_usuarios):
         json={"version": version, "motivo": "No quedó bien."},
     )
     assert reabierta.status_code == 200, reabierta.text
-    avanzada = await client.post(
-        f"{RUTA}/{iid}/seguimiento",
-        headers=headers,
-        files=avance(reabierta.json()["version"], comentario="Segunda intervención"),
-    )
-    assert avanzada.status_code == 201, avanzada.text
     resuelta = await client.post(
-        f"{RUTA}/{iid}/resolucion", headers=headers, files=resolucion(avanzada.json()["version"])
+        f"{RUTA}/{iid}/resolucion", headers=headers, files=resolucion(reabierta.json()["version"])
     )
     assert resuelta.status_code == 201, resuelta.text
     cerrada = await client.post(

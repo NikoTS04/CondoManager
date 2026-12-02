@@ -92,10 +92,11 @@ export function ComprobantesList({
             description="Cuando realices un pago por Yape, Plin o transferencia bancaria, repórtalo aquí para que la junta concilie tus cuotas."
           />
         ) : (
-          <div className="divide-y divide-line">
+          <div className="panel-registros divide-y divide-line" role="region" aria-label="Mis comprobantes" tabIndex={0}>
             {filtrados.map((comp) => (
               <div
                 key={comp.id}
+                id={`comprobante-${comp.id}`}
                 className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm first:pt-0 last:pb-0"
               >
                 <div className="space-y-1">

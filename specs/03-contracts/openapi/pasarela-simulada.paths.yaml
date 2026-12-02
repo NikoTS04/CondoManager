@@ -1,0 +1,73 @@
+paths:
+  simular:
+    post:
+      operationId: reportarPagoSimulado
+      summary: Generar voucher simulado privado para revisión de Junta
+      description: Sin integración bancaria. Operación SIM-UUID estable en reintentos; un grupo por comprobante. Solo la aprobación aplica obligaciones.
+      tags: [Pagos y Conciliación]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [departamento_id, banco, numero_operacion, fecha_operacion, monto]
+              properties:
+                departamento_id: {type: string, format: uuid}
+                banco: {type: string, enum: [YAPE, PLIN, BCP, INTERBANK, BBVA, SCOTIABANK]}
+                numero_operacion: {type: string, pattern: '^SIM-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'}
+                fecha_operacion: {type: string, format: date}
+                monto: {$ref: './sprint-2.schemas.yaml#/schemas/DineroPositivo'}
+                cargos_incidencia_ids: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, format: uuid}}
+                reserva_ids: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, format: uuid}}
+      responses:
+        '202':
+          description: Comprobante simulado EN_REVISION.
+          content:
+            application/json:
+              schema: {$ref: './sprint-2.schemas.yaml#/schemas/ComprobanteRecibido'}
+        '200':
+          description: Reintento equivalente con el mismo comprobante.
+          content:
+            application/json:
+              schema: {$ref: './sprint-2.schemas.yaml#/schemas/ComprobanteRecibido'}
+        '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '409': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '422': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '503': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+  reservas:
+    get:
+      operationId: listarReservasPendientesPago
+      summary: Reservas pagables de una unidad autorizada
+      description: Tarifa positiva, CONFIRMADA o COMPLETADA, misma moneda del condominio y sin cobro. Respuesta privada sin caché.
+      tags: [Pagos y Conciliación]
+      parameters:
+        - name: departamento_id
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Reservas pendientes; los reportes en revisión no descuentan la deuda.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [reserva_id, concepto, fecha_reserva, hora_inicio, hora_fin, moneda, pendiente]
+                  properties:
+                    reserva_id: {type: string, format: uuid}
+                    concepto: {type: string}
+                    fecha_reserva: {type: string, format: date}
+                    hora_inicio: {type: string}
+                    hora_fin: {type: string}
+                    moneda: {type: string, enum: [PEN, USD]}
+                    pendiente: {$ref: './sprint-2.schemas.yaml#/schemas/DineroPositivo'}
+        '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '422': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '503': {$ref: './sprint-2.paths.yaml#/responses/Error'}

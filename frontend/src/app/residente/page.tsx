@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import AccessDenied from "@/components/layout/AccessDenied";
 import RoleGuard from "@/components/RoleGuard";
 import { seleccionarUnidad } from "@/lib/session";
 import {
@@ -15,6 +16,7 @@ import {
   fetchDepartamentos,
   fetchReservas,
   fetchComprobantes,
+  fetchSolvencia,
 } from "@/lib/api";
 import { SolvenciaBanner } from "@/components/domain/SolvenciaBanner";
 import { SkeletonList, Spinner } from "@/components/ui/Feedback";
@@ -33,6 +35,7 @@ import {
   ComprobantesList,
   ReservarAreaForm,
   MisReservasList,
+  AgendaAmbientes,
 } from "@/features/residente";
 
 function ResidenteContent() {
@@ -49,7 +52,9 @@ function ResidenteContent() {
   const [contextoId] = useState(() => user?.condominio_id ||
     (user?.rol === "SUPERADMIN" ? localStorage.getItem("condo_active_id") : null));
   const [activeTab, setActiveTab] = useState<ResidenteTab>(() =>
-    user?.rol === "RESIDENTE" && searchParams.get("seccion") === "incidencias" ? "incidencias" : "cuenta"
+    searchParams.get("seccion") === "reservas"
+      ? "reservas"
+      : user?.rol === "RESIDENTE" && searchParams.get("seccion") === "incidencias" ? "incidencias" : "cuenta"
   );
 
   const [areas, setAreas] = useState<AreaComun[]>([]);
@@ -189,6 +194,11 @@ function ResidenteContent() {
       ? { ...depto, deuda_vencida: solvencia.saldo_vencido, estado_financiero: solvencia.habilitado_reservas ? "AL_DIA" : "EN_MORA" }
       : depto));
   }, []);
+  const actualizarPagos = useCallback(() => {
+    void reloadComprobantes();
+    void reloadReservas();
+    if (departamentoId) void fetchSolvencia(departamentoId).then(actualizarSolvencia).catch(() => {});
+  }, [reloadComprobantes, reloadReservas, departamentoId, actualizarSolvencia]);
 
   return (
     <div className="space-y-6 pb-24 sm:pb-8">
@@ -258,7 +268,12 @@ function ResidenteContent() {
             />
             )}
           </div>
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 space-y-6">
+            <AgendaAmbientes
+              areas={areas}
+              condominioId={contextoId}
+              revisionExterna={revisionCalendario}
+            />
             <MisReservasList
               reservas={reservas.filter((r) => r.departamento_id === departamentoId)}
               areas={areas}
@@ -275,18 +290,18 @@ function ResidenteContent() {
       )}
 
       {activeTab === "pagos" && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-1">
+        <div className="grid gap-6 xl:grid-cols-2">
+          <div>
             {loadingInitial ? <Spinner label="Cargando formulario de pago…" /> : (
             <ReportarPagoForm
               key={departamentoId}
               departamentoId={departamentoId}
-              onSuccess={reloadComprobantes}
+              onSuccess={actualizarPagos}
               comprobantesExistentes={comprobantes}
             />
             )}
           </div>
-          <div className="lg:col-span-2">
+          <div>
             <ComprobantesList
               comprobantes={comprobantes}
               departamentoId={departamentoId}
@@ -303,7 +318,7 @@ function ResidenteContent() {
       )}
 
       {activeTab === "incidencias" && user?.rol === "RESIDENTE" && (
-        <IncidenciasResidente departamentoId={departamentoId} cargandoDepartamento={loadingInitial} />
+        <IncidenciasResidente key={departamentoId} departamentoId={departamentoId} departamento={deptoActual} cargandoDepartamento={loadingInitial} />
       )}
 
       {activeTab === "cuenta" && (
@@ -344,18 +359,23 @@ function ResidenteContent() {
   );
 }
 
+function AccesoResidente() {
+  const reservas = useSearchParams().get("seccion") === "reservas";
+  return <AccessDenied loginHref={reservas ? "/login?seccion=reservas" : "/login"} />;
+}
+
 export default function ResidentePage() {
   return (
-    <RoleGuard allowedRoles={["RESIDENTE", "ADMIN_JUNTA", "SUPERADMIN"]}>
-      <Suspense
-        fallback={
-          <div className="flex min-h-64 items-center justify-center p-8">
-            <Spinner label="Cargando Portal de Residentes…" />
-          </div>
-        }
-      >
+    <Suspense
+      fallback={
+        <div className="flex min-h-64 items-center justify-center p-8">
+          <Spinner label="Cargando Portal de Residentes…" />
+        </div>
+      }
+    >
+      <RoleGuard allowedRoles={["RESIDENTE", "ADMIN_JUNTA", "SUPERADMIN"]} fallback={<AccesoResidente />}>
         <ResidenteContent />
-      </Suspense>
-    </RoleGuard>
+      </RoleGuard>
+    </Suspense>
   );
 }

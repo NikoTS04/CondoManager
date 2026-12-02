@@ -140,3 +140,61 @@ async def test_retiro_manual_no_modifica_finanzas(api_usuarios):
     assert response.status_code == 410, response.text
     assert response.json()["error_code"] == "EVALUACION_MANUAL_RETIRADA"
     assert await huella(base) == antes
+
+
+async def test_agenda_compartida_visible_para_otros_inquilinos_sin_datos_privados(api_usuarios):
+    client, base = api_usuarios
+    residente_102 = await login(client, "residente102@villabonita3.pe", "Residente123!")
+    inquilino_504 = await login(client, "inquilino504@villabonita3.pe", "Inquilino123!")
+    solicitud = turno(base, AREA, inicio="16:00", fin="18:00")
+    creada = await client.post("/api/v1/reservas", headers=residente_102, json=solicitud)
+    assert creada.status_code == 201, creada.text
+    reserva = creada.json()
+
+    # El listado privado /reservas sigue aislado a cada unidad (CON-77).
+    privado_vecino = await client.get("/api/v1/reservas", headers=inquilino_504)
+    assert privado_vecino.status_code == 200 and privado_vecino.json() == []
+
+    # La agenda compartida permite que todos los inquilinos vean el horario reservado sin datos privados.
+    agenda_vecino = await client.get(
+        "/api/v1/reservas/agenda",
+        headers=inquilino_504,
+        params={"fecha_desde": reserva["fecha_reserva"], "fecha_hasta": reserva["fecha_reserva"]},
+    )
+    assert agenda_vecino.status_code == 200, agenda_vecino.text
+    assert agenda_vecino.headers["cache-control"] == "private, no-store"
+    items_vecino = agenda_vecino.json()
+    assert len(items_vecino) == 1
+    assert items_vecino[0]["area_id"] == AREA
+    assert items_vecino[0]["fecha_reserva"] == reserva["fecha_reserva"]
+    assert items_vecino[0]["hora_inicio"] == "16:00:00"
+    assert items_vecino[0]["hora_fin"] == "18:00:00"
+    assert items_vecino[0]["tipo"] == "RESERVA"
+    assert items_vecino[0]["es_propia"] is False
+    assert "departamento_id" not in items_vecino[0]
+    assert "usuario_id" not in items_vecino[0]
+
+    # El titular distingue su propia reserva en la agenda compartida.
+    agenda_propia = await client.get(
+        "/api/v1/reservas/agenda",
+        headers=residente_102,
+        params={
+            "area_id": AREA,
+            "fecha_desde": reserva["fecha_reserva"],
+            "fecha_hasta": reserva["fecha_reserva"],
+        },
+    )
+    assert agenda_propia.status_code == 200
+    assert agenda_propia.json()[0]["es_propia"] is True
+
+    # Al cancelar la reserva, desaparece de la agenda compartida para los demás inquilinos.
+    cancelada = await client.post(
+        f"/api/v1/reservas/{reserva['id']}/cancelar", headers=residente_102
+    )
+    assert cancelada.status_code == 200
+    tras_cancelar = await client.get(
+        "/api/v1/reservas/agenda",
+        headers=inquilino_504,
+        params={"fecha_desde": reserva["fecha_reserva"], "fecha_hasta": reserva["fecha_reserva"]},
+    )
+    assert tras_cancelar.status_code == 200 and tras_cancelar.json() == []

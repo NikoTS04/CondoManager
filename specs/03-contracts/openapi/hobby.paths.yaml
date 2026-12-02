@@ -78,6 +78,81 @@ paths:
         '401': {description: Sin sesión}
         '403': {description: Rol o contexto denegado}
         '404': {description: Bloqueo no encontrado en el área}
+  /condominios/{cid}/areas/{aid}/bloqueos/previsualizar:
+    parameters:
+      - {name: cid, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: aid, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: previsualizarCierreMantenimiento
+      summary: Previsualizar reservas que se cruzan con el cierre
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/schemas/SolicitudCierre'}
+      responses:
+        '200':
+          description: Intervalo y reservas confirmadas afectadas
+          content:
+            application/json:
+              schema: {$ref: '#/schemas/VistaCierre'}
+        '401': {description: Sin sesión}
+        '403': {description: Rol o contexto denegado}
+        '404': {description: Área o bloqueo no encontrado}
+        '422': {description: Intervalo o solicitud inválida}
+  /condominios/{cid}/areas/{aid}/bloqueos/confirmar:
+    parameters:
+      - {name: cid, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: aid, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: confirmarCierreMantenimiento
+      summary: Confirmar el cierre y cancelar las reservas seleccionadas
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/schemas/ConfirmarCierre'}
+      responses:
+        '200':
+          description: Bloqueo y resumen de cancelaciones y avisos
+          content:
+            application/json:
+              schema: {$ref: '#/schemas/CierreConfirmado'}
+        '401': {description: Sin sesión}
+        '403': {description: Rol o contexto denegado}
+        '404': {description: Área o bloqueo no encontrado}
+        '409':
+          description: Reservas afectadas cambiaron o se reutilizó la operación con otros datos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error_code, mensaje]
+                properties:
+                  error_code: {type: string}
+                  mensaje: {type: string}
+                  detalles:
+                    type: [object, 'null']
+                    properties:
+                      vista: {$ref: '#/schemas/VistaCierre'}
+        '422': {description: Intervalo o solicitud inválida}
+  /condominios/{cid}/areas/{aid}/bloqueos/{bid}/avisos:
+    parameters:
+      - {name: cid, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: aid, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: bid, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: consultarAvisosMantenimiento
+      summary: Consultar el estado de avisos de un cierre
+      responses:
+        '200':
+          description: Resumen y estado para cada reserva cancelada
+          content:
+            application/json:
+              schema: {$ref: '#/schemas/AvisosCierre'}
+        '401': {description: Sin sesión}
+        '403': {description: Rol o contexto denegado}
+        '404': {description: Área o bloqueo no encontrado}
 schemas:
   Bloqueo:
     type: object
@@ -88,3 +163,66 @@ schemas:
       inicio: {type: string, format: date-time}
       fin: {type: string, format: date-time}
       activo: {type: boolean}
+
+  SolicitudCierre:
+    type: object
+    additionalProperties: false
+    required: [fin, motivo]
+    properties:
+      inicio: {type: [string, 'null'], format: date-time, description: Nulo para cierre inmediato}
+      fin: {type: string, format: date-time}
+      motivo: {type: string, minLength: 1, maxLength: 500}
+  ConfirmarCierre:
+    type: object
+    additionalProperties: false
+    required: [fin, motivo, operacion_id, reservas_ids]
+    properties:
+      inicio: {type: [string, 'null'], format: date-time, description: Nulo para cierre inmediato}
+      fin: {type: string, format: date-time}
+      motivo: {type: string, minLength: 1, maxLength: 500}
+      operacion_id: {type: string, format: uuid}
+      reservas_ids: {type: array, items: {type: string, format: uuid}}
+  VistaCierre:
+    type: object
+    required: [operacion_id, inicio, fin, reservas]
+    properties:
+      operacion_id: {type: string, format: uuid}
+      inicio: {type: string, format: date-time}
+      fin: {type: string, format: date-time}
+      reservas:
+        type: array
+        items:
+          type: object
+          required: [id, titular, departamento, edificio, inicio, fin, en_curso]
+          properties:
+            id: {type: string, format: uuid}
+            titular: {type: [string, 'null']}
+            departamento: {type: string}
+            edificio: {type: string}
+            inicio: {type: string, format: date-time}
+            fin: {type: string, format: date-time}
+            en_curso: {type: boolean}
+  AvisosCierre:
+    type: object
+    required: [reservas_canceladas, avisos_por_estado, items]
+    properties:
+      reservas_canceladas: {type: integer, minimum: 0}
+      avisos_por_estado:
+        type: object
+        additionalProperties: {type: integer, minimum: 0}
+      items:
+        type: array
+        items:
+          type: object
+          required: [reserva_id, estado]
+          properties:
+            reserva_id: {type: string, format: uuid}
+            estado: {type: string}
+  CierreConfirmado:
+    allOf:
+      - $ref: '#/schemas/AvisosCierre'
+      - type: object
+        required: [bloqueo, reservas_en_curso]
+        properties:
+          bloqueo: {$ref: '#/schemas/Bloqueo'}
+          reservas_en_curso: {type: array, items: {type: string, format: uuid}}

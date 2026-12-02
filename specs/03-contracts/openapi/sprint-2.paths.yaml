@@ -90,6 +90,30 @@ paths:
         '409': {$ref: '#/responses/Error'}
         '422': {$ref: '#/responses/Error'}
         '503': {$ref: '#/responses/Error'}
+  /reservas/agenda:
+    get:
+      operationId: listarAgendaReservas
+      summary: Agenda compartida de reservas confirmadas y bloqueos para todos los residentes
+      description: Devuelve los turnos ocupados (reservas confirmadas y bloqueos operativos) en hora America/Lima de las áreas comunes accesibles al usuario, sin exponer datos privados de terceros.
+      x-historias: [CON-40, CON-41]
+      x-implementation-status: implementado
+      parameters:
+        - {$ref: '#/parameters/Contexto'}
+        - {name: area_id, in: query, schema: {type: string, format: uuid}}
+        - {name: fecha_desde, in: query, schema: {type: string, format: date}}
+        - {name: fecha_hasta, in: query, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Turnos ocupados ordenados por fecha y horario en hora de Lima; sin identificadores de otros residentes o departamentos.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: './sprint-2.schemas.yaml#/schemas/ReservaAgendaItem'}}
+        '401': {$ref: '#/responses/Error'}
+        '403': {$ref: '#/responses/Error'}
+        '404': {$ref: '#/responses/Error'}
+        '409': {$ref: '#/responses/Error'}
+        '422': {$ref: '#/responses/Error'}
+        '503': {$ref: '#/responses/Error'}
   /reservas/{reserva_id}/cancelar:
     parameters:
       - {$ref: '#/parameters/ReservaPath'}

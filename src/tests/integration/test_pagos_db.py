@@ -60,7 +60,7 @@ async def reportar(
         data={
             "departamento_id": str(did(numero)),
             "banco": "BCP",
-            "numero_operacion": operacion or uuid4().hex,
+            "numero_operacion": operacion.strip().zfill(6) if operacion else f"{uuid4().int % 1000000:06d}",
             "fecha_operacion": "2026-10-15",
             "monto": monto,
         },
@@ -175,12 +175,12 @@ async def test_reintentos_concurrentes_y_datos_equivalentes(api_pagos):
     client, base = api_pagos
     usuario = await login(client)
     respuestas = await asyncio.gather(
-        reportar(client, usuario, operacion="00012345"),
-        reportar(client, usuario, operacion=" 12345 "),
+        reportar(client, usuario, operacion="000123"),
+        reportar(client, usuario, operacion=" 000123 "),
     )
     assert sorted(r.status_code for r in respuestas) == [200, 202]
     assert len({r.json()["comprobante_id"] for r in respuestas}) == 1
-    repetido = await reportar(client, usuario, operacion="00012345")
+    repetido = await reportar(client, usuario, operacion="000123")
     assert repetido.status_code == 200 and repetido.json()["codigo"] == "VOUCHER_EN_EVALUACION"
     async with base.sessions() as db:
         assert await db.scalar(select(func.count()).select_from(ComprobantePago)) == 1

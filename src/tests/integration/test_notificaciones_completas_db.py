@@ -184,7 +184,7 @@ async def test_solvencia_outbox_unico_y_consumo(api_pagos):
     client, base = api_pagos
     residente = await login_pago(client)
     junta = await login_pago(client, "admin", "Admin123!")
-    pid = await reportar_id(client, residente, "SOLVENCIA-EMAIL", "1000.00")
+    pid = await reportar_id(client, residente, "100005", "1000.00")
     r = await revisar(client, junta, pid, "APROBADO", None)
     assert r.status_code == 200, r.text
     assert (await revisar(client, junta, pid, "APROBADO", None)).status_code == 200

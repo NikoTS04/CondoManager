@@ -1,4 +1,4 @@
-"""Contratos Pydantic de persistencia para CON-51/52 (aún sin endpoints)."""
+"""Contratos Pydantic de egresos y caja de CON-51/52."""
 
 import re
 from datetime import date, datetime
@@ -29,7 +29,9 @@ DineroCadena = Annotated[
 ]
 DineroPositivo = Annotated[DineroCadena, Field(gt=Decimal("0.00"))]
 DineroNoNegativo = Annotated[DineroCadena, Field(ge=Decimal("0.00"))]
-TextoNoVacio = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+TextoNoVacio = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, pattern=r"^[^\x00]*$")
+]
 Moneda = Literal["PEN", "USD"]
 EstadoEgreso = Literal[
     "BORRADOR",
@@ -100,12 +102,21 @@ class ActualizarEgresoRequest(BaseModel):
         return self
 
 
+class VersionEgresoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version_esperada: int = Field(ge=1, strict=True)
+
+
+class CambiarEstadoEgresoRequest(VersionEgresoRequest):
+    motivo: TextoNoVacio = Field(max_length=2000)
+
+
 class RegistrarAprobacionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     decision: DecisionAprobacion
     version_esperada: int = Field(ge=1, strict=True)
-    motivo: str | None = Field(default=None, max_length=2000)
+    motivo: TextoNoVacio | None = Field(default=None, max_length=2000)
 
     @model_validator(mode="after")
     def motivo_obligatorio_al_rechazar(self):
@@ -119,7 +130,49 @@ class ConfigurarAprobacionRequest(BaseModel):
 
     umbral: DineroNoNegativo
     pagos_parciales_habilitados: bool = False
-    version_esperada: int = Field(ge=1, strict=True)
+    version_esperada: int = Field(ge=0, strict=True)
+
+
+class ConfiguracionAprobacionResponse(BaseModel):
+    condominio_id: UUID
+    umbral: Decimal | None
+    pagos_parciales_habilitados: bool
+    version: int
+    configurada: bool
+
+
+class CuentaCajaResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    cuenta_referencia: str
+    moneda: Moneda
+    activa: bool
+    saldo: Decimal
+
+
+class MovimientoCajaResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    cuenta_id: UUID
+    tipo: Literal["APERTURA", "PAGO_EGRESO", "REVERSO_PAGO"]
+    importe: Decimal
+    fecha_operacion: date
+    reconocido_en: datetime
+
+
+class CajaResponse(BaseModel):
+    cuentas: list[CuentaCajaResponse]
+    movimientos: list[MovimientoCajaResponse]
+
+
+class AperturaCajaResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    cuenta_id: UUID
+    documento_id: UUID
+    saldo: Decimal
+    fecha_corte: date
+    referencia: str
 
 
 class RegistrarAperturaCajaRequest(BaseModel):
@@ -213,8 +266,22 @@ class PagoEgresoResponse(BaseModel):
     documento_id: UUID | None
     estado: Literal["CONFIRMADO", "FALLIDO", "REVERSADO"]
     actor_id: UUID
-    movimiento_caja_id: UUID | None
+    movimiento_caja_id: UUID | None = None
     creado_en: datetime
+
+
+class HistorialEgresoResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    accion: str
+    estado_nuevo: EstadoEgreso
+    version_egreso: int
+    actor_id: UUID
+    motivo: str
+    creado_en: datetime
+    estado_anterior_snapshot: dict
+    estado_posterior_snapshot: dict
 
 
 class EgresoResponse(BaseModel):
@@ -246,6 +313,7 @@ class EgresoResponse(BaseModel):
     documentos: list[DocumentoFinancieroResponse] = Field(default_factory=list)
     aprobaciones: list[AprobacionEgresoResponse] = Field(default_factory=list)
     pagos: list[PagoEgresoResponse] = Field(default_factory=list)
+    historial: list[HistorialEgresoResponse] = Field(default_factory=list)
 
 
 class EgresoListaResponse(BaseModel):

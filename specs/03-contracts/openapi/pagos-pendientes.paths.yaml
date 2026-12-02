@@ -1,0 +1,53 @@
+paths:
+  cuotas:
+    get:
+      operationId: listarCuotasPendientes
+      tags: [Pagos y Conciliación]
+      summary: Consultar cuotas pagables de la unidad autorizada
+      description: Lectura persistida, sin recalcular moras. Seleccionar cuotas calcula importe; no altera prelación de aprobación.
+      parameters:
+        - name: departamento_id
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Cuotas con componentes pagables hoy en Lima
+          headers:
+            Cache-Control: {schema: {type: string, const: 'private, no-store'}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CuotasPendientes'}
+        '401': {$ref: './condomanager.openapi.yaml#/components/responses/Error401'}
+        '403': {$ref: './condomanager.openapi.yaml#/components/responses/Error403'}
+        '404': {description: Unidad no disponible.}
+        '422': {$ref: './condomanager.openapi.yaml#/components/responses/Error422'}
+components:
+  schemas:
+    Dinero: {type: string, pattern: '^\d+\.\d{2}$'}
+    CuotasPendientes:
+      type: object
+      required: [departamento_id, condominio_id, moneda, total_pendiente, total_pagable, cuotas]
+      properties:
+        departamento_id: {type: string, format: uuid}
+        condominio_id: {type: string, format: uuid}
+        moneda: {type: string, enum: [PEN, USD]}
+        total_pendiente: {$ref: '#/components/schemas/Dinero'}
+        total_pagable: {$ref: '#/components/schemas/Dinero'}
+        cuotas:
+          type: array
+          items: {$ref: '#/components/schemas/CuotaPendiente'}
+    CuotaPendiente:
+      type: object
+      required: [cuota_id, periodo, concepto, fecha_emision, fecha_vencimiento, estado, monto_total_exigible, monto_pagado, monto_pendiente, monto_pagable]
+      properties:
+        cuota_id: {type: string, format: uuid}
+        periodo: {type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$'}
+        concepto: {type: string}
+        fecha_emision: {type: string, format: date}
+        fecha_vencimiento: {type: string, format: date}
+        estado: {type: string, enum: [EMITIDA, PENDIENTE, PAGO_PARCIAL, PAGADA, VENCIDA, EN_MORA]}
+        monto_total_exigible: {$ref: '#/components/schemas/Dinero'}
+        monto_pagado: {$ref: '#/components/schemas/Dinero'}
+        monto_pendiente: {$ref: '#/components/schemas/Dinero'}
+        monto_pagable: {$ref: '#/components/schemas/Dinero'}

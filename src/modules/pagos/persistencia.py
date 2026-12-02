@@ -1,8 +1,11 @@
 """CON-22/70: operaciones financieras reales; nunca usa el almacén piloto."""
 
 import asyncio
+import hashlib
+import json
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from io import BytesIO
 from uuid import UUID, uuid4
 
 from fastapi import Depends, UploadFile
@@ -14,6 +17,15 @@ from src.core.database import get_db_session
 from src.core.errors import APIError
 from src.modules.condominios.models import Condominio, Departamento, Edificio
 from src.modules.incidencias.reparto_models import CargoIncidencia, DestinoPagoIncidencia
+from src.modules.pagos.canales import generar_operacion
+from src.modules.pagos.coberturas import (
+    buscar_operacion,
+    liberar_cobertura,
+    numero_normalizado,
+    reservar_cobertura,
+    verificar_cobertura,
+)
+from src.modules.pagos.coberturas_models import OperacionPago, SolicitudPagoEnLinea
 from src.modules.pagos.contabilidad import (
     CERO,
     MAX_MONEDA,
@@ -26,7 +38,9 @@ from src.modules.pagos.incidencias import aplicar_cargos, pendiente_incidencias,
 from src.modules.pagos.models import ComprobantePago, ImputacionPago
 from src.modules.pagos.models_persistencia import ArchivoVoucher, EventoPagoOutbox, RevisionPago
 from src.modules.pagos.mora_diaria import MoraDiariaService
+from src.modules.pagos.pasarela_simulada import generar_voucher_simulado
 from src.modules.pagos.repository import SQLAlchemyPagosRepository
+from src.modules.pagos.reservas import seleccionar_reservas
 from src.modules.pagos.schemas import (
     ComprobantePagoDTO,
     ComprobanteRecibidoResponse,
@@ -36,6 +50,7 @@ from src.modules.pagos.schemas import (
 )
 from src.modules.pagos.service import PagosService
 from src.modules.pagos.storage import MAX_BYTES, VoucherStorage, get_voucher_storage
+from src.modules.reservas.models import CobroReserva
 from src.shared.fechas import fecha_lima
 
 
@@ -70,6 +85,8 @@ class PagosPersistentesService:
             id=c.id,
             departamento_id=c.departamento_id,
             cargos_incidencia_ids=c.cargos_incidencia_ids,
+            reserva_ids=c.reserva_ids,
+            origen=c.origen,
             banco=c.banco_origen,
             numero_operacion=c.numero_operacion,
             fecha_operacion=c.fecha_operacion,
@@ -198,8 +215,82 @@ class PagosPersistentesService:
             raise
         # El commit se realiza fuera: su respuesta perdida nunca autoriza borrar evidencia.
 
-    async def reportar(self, request: ReportarPagoRequest, archivo: UploadFile, usuario: dict):
+    @asynccontextmanager
+    async def evidencia(self, request, archivo, moneda):
+        if archivo is not None:
+            yield archivo
+            return
+        datos = await asyncio.to_thread(generar_voucher_simulado, request, moneda)
+        generado = UploadFile(filename="simulado.png", file=BytesIO(datos))
+        try:
+            yield generado
+        finally:
+            await generado.close()
+
+    async def reportar_simulado(self, request, usuario):
+        if request.fecha_operacion > fecha_lima():
+            raise APIError(422, "FECHA_BANCARIA_FUTURA", "La fecha no puede ser futura en Lima.")
+        return await self.reportar(request, None, usuario, origen="PASARELA_SIMULADA")
+
+    async def checkout(self, request, clave, usuario):
+        if request.fecha_operacion > fecha_lima():
+            raise APIError(422, "FECHA_BANCARIA_FUTURA", "La fecha no puede ser futura en Lima.")
+        huella = hashlib.sha256(json.dumps(
+            request.model_dump(mode="json"), sort_keys=True, separators=(",", ":"),
+        ).encode()).hexdigest()
         async with self.session.begin():
+            _, condominio = await self.repo.departamento(
+                request.departamento_id, usuario, escritura=True, bloquear=True,
+            )
+            anterior = await self.session.get(SolicitudPagoEnLinea, clave)
+            if anterior is not None:
+                if (anterior.departamento_id != request.departamento_id
+                    or anterior.usuario_id != UUID(usuario["sub"]) or anterior.huella != huella):
+                    raise APIError(409, "CLAVE_PAGO_REUTILIZADA", "La clave de intento ya identifica otra solicitud.")
+                comprobante = await self.session.get(ComprobantePago, anterior.comprobante_id)
+                return ComprobanteRecibidoResponse(
+                    comprobante_id=comprobante.id, estado=comprobante.estado,
+                    numero_operacion=comprobante.numero_operacion,
+                    idempotency_hash=comprobante.idempotency_hash,
+                    codigo="VOUCHER_EN_EVALUACION" if comprobante.estado == "EN_REVISION" else "PAGO_YA_REGISTRADO",
+                    mensaje="La solicitud ya está registrada. Consulta el estado de tu comprobante.",
+                ), False
+            await verificar_cobertura(self.session, request)
+            for _ in range(20):
+                numero = generar_operacion(request.banco)
+                if await buscar_operacion(self.session, condominio.id, request.banco, request.fecha_operacion, numero) is None:
+                    break
+            else:
+                raise APIError(503, "OPERACION_NO_DISPONIBLE", "No pudimos asignar una operación. Reintenta la misma solicitud.")
+            reporte = ReportarPagoRequest(**request.model_dump(), numero_operacion=numero)
+            resultado, creado = await self.reportar(
+                reporte, None, usuario, origen="PASARELA_SIMULADA", transaccion_interna=True,
+            )
+            self.session.add(SolicitudPagoEnLinea(
+                clave=clave, departamento_id=request.departamento_id,
+                usuario_id=UUID(usuario["sub"]), huella=huella, comprobante_id=resultado.comprobante_id,
+            ))
+            await self.session.flush()
+        return resultado, creado
+
+    @asynccontextmanager
+    async def transaccion_reporte(self, interna):
+        if interna:
+            yield
+        else:
+            async with self.session.begin():
+                yield
+
+    async def reportar(
+        self,
+        request: ReportarPagoRequest,
+        archivo: UploadFile | None,
+        usuario: dict,
+        *,
+        origen="REPORTE_MANUAL",
+        transaccion_interna=False,
+    ):
+        async with self.transaccion_reporte(transaccion_interna):
             depto, condominio = await self.repo.departamento(
                 request.departamento_id, usuario, escritura=True, bloquear=True
             )
@@ -210,8 +301,18 @@ class PagosPersistentesService:
                 request.fecha_operacion,
                 request.monto,
             )
+            coincidencia = ComprobantePago.idempotency_hash == hash_id
+            if origen == "PASARELA_SIMULADA":
+                coincidencia = or_(
+                    coincidencia,
+                    (ComprobantePago.origen == origen)
+                    & (ComprobantePago.numero_operacion == request.numero_operacion),
+                )
             previo = await self.session.scalar(
-                select(ComprobantePago).where(ComprobantePago.idempotency_hash == hash_id)
+                select(ComprobantePago)
+                .join(Departamento, ComprobantePago.departamento_id == Departamento.id)
+                .join(Edificio, Departamento.edificio_id == Edificio.id)
+                .where(coincidencia, Edificio.condominio_id == condominio.id)
             )
             if previo is not None:
                 if previo.departamento_id != depto.id:
@@ -220,9 +321,13 @@ class PagosPersistentesService:
                         "VOUCHER_UNIDAD_DISTINTA",
                         "El comprobante no puede reutilizarse en otra unidad.",
                     )
-                if sorted(previo.cargos_incidencia_ids) != [
-                    str(id) for id in request.cargos_incidencia_ids
-                ]:
+                if (
+                    sorted(previo.cargos_incidencia_ids)
+                    != [str(id) for id in request.cargos_incidencia_ids]
+                    or sorted(previo.reserva_ids) != [str(id) for id in request.reserva_ids]
+                    or previo.origen != origen
+                    or previo.idempotency_hash != hash_id
+                ):
                     raise APIError(
                         409,
                         "VOUCHER_DESTINOS_DISTINTOS",
@@ -248,7 +353,15 @@ class PagosPersistentesService:
                     mensaje="El comprobante ya fue recibido y se encuentra en revisión.",
                     idempotency_hash=hash_id,
                     codigo="VOUCHER_EN_EVALUACION",
+                    numero_operacion=previo.numero_operacion,
                 ), False
+            if await buscar_operacion(self.session, condominio.id, request.banco, request.fecha_operacion, request.numero_operacion) is not None:
+                raise APIError(409, "OPERACION_YA_REPORTADA", "La operación bancaria ya fue reportada; no cambies su importe para reutilizarla.")
+            await verificar_cobertura(self.session, request)
+            if not request.cargos_incidencia_ids and not request.reserva_ids:
+                cuotas_pagables = await self.repo.cuotas(depto.id, bloquear=True)
+                if not any(c.monto_pendiente > CERO and plan_imputacion([c], c.monto_pendiente, fecha_lima())["aplicaciones"] for c in cuotas_pagables):
+                    raise APIError(409, "OBLIGACION_YA_PAGADA", "No tienes cuotas pendientes pagables en esta unidad.")
             cargos = (
                 await seleccionar_cargos(
                     self.session,
@@ -259,7 +372,14 @@ class PagosPersistentesService:
                 if request.cargos_incidencia_ids
                 else []
             )
-            async with self.archivo_nuevo(depto.id, archivo, usuario) as subida:
+            if request.reserva_ids:
+                await seleccionar_reservas(
+                    self.session, request.reserva_ids, depto.id, condominio, request.monto
+                )
+            async with (
+                self.evidencia(request, archivo, condominio.moneda) as evidencia,
+                self.archivo_nuevo(depto.id, evidencia, usuario) as subida,
+            ):
                 nuevo = ComprobantePago(
                     id=uuid4(),
                     departamento_id=depto.id,
@@ -268,12 +388,21 @@ class PagosPersistentesService:
                     fecha_operacion=request.fecha_operacion,
                     monto=request.monto,
                     cargos_incidencia_ids=[str(id) for id in request.cargos_incidencia_ids],
+                    reserva_ids=[str(id) for id in request.reserva_ids],
+                    origen=origen,
                     url_voucher=subida.nombre,
                     idempotency_hash=hash_id,
                     estado="EN_REVISION",
                 )
                 self.session.add(nuevo)
                 await self.session.flush()
+                await reservar_cobertura(self.session, nuevo)
+                self.session.add(OperacionPago(
+                    condominio_id=condominio.id, banco=request.banco,
+                    fecha_operacion=request.fecha_operacion,
+                    numero_normalizado=numero_normalizado(request.numero_operacion),
+                    comprobante_id=nuevo.id,
+                ))
                 for cargo in cargos:
                     self.session.add(
                         DestinoPagoIncidencia(
@@ -295,6 +424,8 @@ class PagosPersistentesService:
                         "estado": nuevo.estado,
                         "monto": f"{nuevo.monto:.2f}",
                         "cargos_incidencia_ids": nuevo.cargos_incidencia_ids,
+                        "reserva_ids": nuevo.reserva_ids,
+                        "origen": nuevo.origen,
                     },
                 )
                 self._evento(nuevo, condominio.id, "PagoReportadoEvent")
@@ -303,6 +434,7 @@ class PagosPersistentesService:
                 estado=nuevo.estado,
                 mensaje="Comprobante recibido. Pendiente de revisión por la junta.",
                 idempotency_hash=hash_id,
+                numero_operacion=nuevo.numero_operacion,
             )
         return resultado, True
 
@@ -323,6 +455,8 @@ class PagosPersistentesService:
                     "ESTADO_COMPROBANTE_INVALIDO",
                     "Solo puede subsanar un comprobante observado.",
                 )
+            await verificar_cobertura(self.session, comprobante, excluir=id)
+            await reservar_cobertura(self.session, comprobante)
             anterior = {"estado": comprobante.estado, "archivo": comprobante.url_voucher}
             async with self.archivo_nuevo(depto.id, archivo, usuario) as subida:
                 subida.comprobante_id = id
@@ -378,6 +512,9 @@ class PagosPersistentesService:
                     "La decisión ya es definitiva; no se vuelve a aplicar.",
                 )
             ahora = datetime.now(UTC)
+            if request.decision == "APROBADO":
+                await verificar_cobertura(self.session, comprobante, excluir=id, aprobacion=True)
+                await reservar_cobertura(self.session, comprobante)
             hoy = fecha_lima()
             cargos = (
                 list(
@@ -404,7 +541,7 @@ class PagosPersistentesService:
                     422, "FECHA_BANCARIA_FUTURA", "La fecha bancaria no puede ser futura en Lima."
                 )
             motor = None
-            if not comprobante.cargos_incidencia_ids:
+            if not comprobante.cargos_incidencia_ids and not comprobante.reserva_ids:
                 motor = await MoraDiariaService(self.session).reconstruir(
                     depto,
                     condominio,
@@ -418,6 +555,40 @@ class PagosPersistentesService:
             if request.decision == "APROBADO":
                 if comprobante.cargos_incidencia_ids:
                     total_aplicado = await aplicar_cargos(self.session, comprobante)
+                elif comprobante.reserva_ids:
+                    reservas = await seleccionar_reservas(
+                        self.session,
+                        [UUID(rid) for rid in comprobante.reserva_ids],
+                        depto.id,
+                        condominio,
+                        comprobante.monto,
+                    )
+                    for reserva in reservas:
+                        self.session.add(
+                            CobroReserva(
+                                reserva_id=reserva.id,
+                                comprobante_id=comprobante.id,
+                                monto=reserva.costo_reserva,
+                                monto_compensado=CERO,
+                                reembolsable=True,
+                            )
+                        )
+                        await self.repo.auditar(
+                            usuario,
+                            condominio.id,
+                            depto.id,
+                            "PAGO_RESERVA_APROBADO",
+                            "COBRO_TARIFA_RESERVA",
+                            {"reserva_id": str(reserva.id), "pagada": False},
+                            {
+                                "reserva_id": str(reserva.id),
+                                "pagada": True,
+                                "comprobante_id": str(comprobante.id),
+                                "origen": comprobante.origen,
+                                "monto": f"{reserva.costo_reserva:.2f}",
+                            },
+                        )
+                        total_aplicado += reserva.costo_reserva
                 elif motor is not None:
                     total_aplicado, credito = motor["monto_imputado"], motor["credito"]
                 else:
@@ -476,6 +647,8 @@ class PagosPersistentesService:
             comprobante.motivo_rechazo = motivo if request.decision != "APROBADO" else None
             comprobante.conciliado_por = UUID(usuario["sub"])
             comprobante.conciliado_en = ahora
+            if request.decision in {"APROBADO", "RECHAZADO"}:
+                await liberar_cobertura(self.session, id)
             resultado = ConciliacionResultResponse(
                 comprobante_id=id,
                 estado_final=request.decision,
@@ -513,6 +686,8 @@ class PagosPersistentesService:
                     **self.fotografia(depto, cuotas, cargos),
                     "fecha_operacion": comprobante.fecha_operacion.isoformat(),
                     "cargos_incidencia_ids": comprobante.cargos_incidencia_ids,
+                    "reserva_ids": comprobante.reserva_ids,
+                    "origen": comprobante.origen,
                 },
             )
             evento = {

@@ -4,7 +4,7 @@
   reporte completo sin foto, entonces el sistema devuelve el ID, persiste el
   estado `REGISTRADO` y encola un aviso por integrante activo de Junta del
   condominio.
-- **Campos obligatorios.** Dado un formulario sin ubicación, cuando el residente
+- **Campos obligatorios.** Dado un formulario sin descripción, cuando el residente
   intenta enviarlo, entonces ve el campo pendiente y conserva lo ingresado. La
   API rechaza la solicitud sin crear el ticket ni encolar el aviso.
 - **Reintento.** Dado un reporte registrado, cuando se reenvía con la misma clave
@@ -19,6 +19,17 @@
   portal, entonces encuentra sus incidencias de la más reciente a la más
   antigua y puede abrir cada detalle. Si Junta rechazó una, ve el motivo.
   No aparecen reportes de otros residentes, aunque compartan unidad.
+
+## Ubicación, alcance y avisos compartidos
+
+- Dada mi unidad, el formulario muestra torre, piso y departamento de solo lectura
+  y el servidor genera ubicación sin aceptar una torre ajena.
+- Nuevos reportes eligen categoría fija; fuera de catálogo se rechaza con 422.
+- Alcance CONDOMINIO registra ubicación Todo el condominio y etiquetas en bandejas.
+- Otro residente ve metadatos generales sin descripción ni evidencia; no ve
+  reportes exclusivos de otra torre ni obtiene acceso al detalle ajeno.
+- Un reporte abierto coincidente exige confirmación: sin ella 409; con ella 201;
+  repetir clave devuelve el mismo ID sin nuevos avisos. Cerrados no disparan aviso.
 
 ## CON-54 — Clasificar y priorizar tickets
 
@@ -63,18 +74,38 @@
   intentos y si hay alerta abierta, sin correos ni contenido. Un residente
   recibe 403 y un perfil de otro condominio recibe 404.
 
-## CON-56 — Seguimiento, evidencias, costos y resolución
+## CON-56 — Costo único, evidencias y resolución
 
-- **Avance.** Dado un ticket `ASIGNADO`, cuando Junta registra un diagnóstico o
-  avance con versión vigente, entonces pasa a `EN_PROCESO` y el historial guarda
-  fecha, actor, observación y estado anterior y posterior.
-- **Evidencia y costos.** Dado un ticket `EN_PROCESO`, cuando Junta adjunta una
-  foto válida y registra repuestos con monto decimal, entonces ambos quedan
-  asociados al avance, con importe `NUMERIC(12,2)` y sin usar `float`. Un archivo
-  inválido se rechaza sin borrar el avance.
-- **Resolución.** Dado un ticket `EN_PROCESO`, cuando Junta registra la
-  resolución, entonces pasa a `RESUELTO`; una resolución desde otro estado se
-  rechaza con 409 y una versión desactualizada también.
+- **Registro único.** Dado un ticket registrado, cuando Junta asigna con repuesto
+  de 100.00 y mano de obra de 50.00, entonces se conserva un único costo de 150.00
+  y como máximo una evidencia opcional. Reasignar no crea ni modifica el costo.
+- **Validación.** Dados importes negativos, float JSON, exceso de precisión,
+  desbordamiento del total, repuesto pagado sin descripción o varias evidencias,
+  cuando se intenta asignar, entonces se rechaza sin asignación parcial.
+- **Sin avances acumulativos.** Dado un costo único, cuando se intenta añadir
+  otro avance o publicar un reparto independiente, entonces la API responde 409.
+- **Resolución.** Dado un ticket `ASIGNADO` o `EN_PROCESO` con costo único, cuando
+  Junta describe la solución y confirma la vista previa vigente, entonces pasa a
+  `RESUELTO` y genera cargos una sola vez. Repuesto o monto en resolución se
+  rechazan con 422. Una versión desactualizada se rechaza con 409.
+- **Alcance y reparto.** Dada una incidencia con total positivo, cuando se elige
+  partes iguales o alícuota, entonces se distribuye exactamente su total solo entre
+  departamentos activos de su torre o de todo el condominio según su alcance.
+- **Atomicidad.** Dada una vista previa, cuando cambian los participantes o sus
+  coeficientes o falla la creación de cargos, entonces no se resuelve el ticket
+  ni se conservan cargos o historial parciales. Sin alícuotas válidas o sin
+  participantes tampoco se permite resolver un costo positivo.
+- **Cero y reintentos.** Dado un costo cero, cuando se resuelve, entonces no se
+  generan cargos. Dada una resolución concurrente o repetida, cuando se reintenta,
+  entonces no se duplican historial, cargos ni auditorías. Reutilizar la clave con
+  otros datos devuelve 409.
+- **Reapertura.** Dada una incidencia resuelta con cargos, cuando se reabre y
+  resuelve otra vez, entonces se conserva el reparto original aunque cambien las
+  alícuotas y no se generan nuevos cobros.
+- **Históricos.** Dada una incidencia antigua con varios costos sin cargos,
+  cuando se adapta, entonces Junta confirma un costo único sin sumar los antiguos.
+  Dada una con cargos publicados, cuando se resuelve, entonces estos se conservan
+  y no se permite regularizarla para volver a cobrar.
 - **Visibilidad.** Dado un avance con sustento interno, cuando el residente
   consulta el historial, entonces ve solo las actualizaciones publicadas y el
   estado vigente; Junta y Auditor del condominio ven también costos y evidencias.
@@ -101,7 +132,7 @@
   cuando se intenta confirmar o reabrir, entonces se recibe 404; una versión
   desactualizada o un estado distinto de `RESUELTO` se rechaza con 409. Un ticket
   `CERRADO` es terminal.
-# Reparto independiente de costos y pago dirigido
+# Reparto histórico independiente de costos y pago dirigido
 
 ```gherkin
 Scenario Outline: Reparto por monto con alcance y método elegidos

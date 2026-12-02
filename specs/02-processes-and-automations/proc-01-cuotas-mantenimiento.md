@@ -55,6 +55,16 @@ El módulo calcula el importe correspondiente a cada unidad según su modelo de 
    puede existir una fila por `(condominio_id, periodo)`.
 6. `AUDITOR` tiene acceso de solo lectura dentro de su condominio. Todas las
    consultas validan el contexto del JWT para impedir cruces entre condominios.
+7. Junta puede seleccionar una torre para editar sus gastos exclusivos y consultar
+   su prorrateo y fondo de moras. Los ítems nuevos en esa vista usan
+   `DIRECTO_EDIFICIO`. Los gastos comunes (`POR_PISOS`) y asignaciones explícitas
+   que incluyen la torre se identifican como compartidos: editarlos afecta al
+   presupuesto común. Cambiar la selección conserva los cambios de otras torres.
+   Guardar y aprobar siguen operando sobre el presupuesto completo del periodo;
+   la selección no crea presupuestos ni aprobaciones independientes.
+8. Una torre sin departamentos activos muestra una advertencia. No se crean
+   participantes ficticios ni se omite la validación del padrón para repartirle
+   gastos. Un presupuesto histórico sin detalle conserva su contrato global.
 
 ```text
 [BORRADOR] --APROBAR--> [APROBADO]
@@ -63,6 +73,19 @@ El módulo calcula el importe correspondiente a cada unidad según su modelo de 
 ```
 
 ### 4.2 Cálculo del Monto por Departamento
+La consulta administrativa del periodo muestra las cuotas persistidas si existe
+un lote o cuotas previas, incluyendo unidades desactivadas después de la emisión.
+Se distinguen exigible, pagado y pendiente; no se recalculan los importes emitidos.
+Antes de emitir, un presupuesto detallado utiliza su snapshot aprobado. Solo el
+presupuesto legacy sin detalle ofrece una estimación por coeficientes activos
+normalizados; se identifica como aproximación, no como cargo exigible.
+
+Junta consulta el estado antes de ofrecer la emisión. Mientras carga o falla la
+consulta, no permite emitir; si ya está emitido, retira la acción y marca el paso
+completado. Después de emitir, recarga cuotas/estado. Un `LOTE_YA_EMITIDO` causado
+por concurrencia se reconcilia consultando el periodo y se muestra como estado
+informativo, manteniendo la restricción transaccional contra duplicados.
+
 El sistema soporta dos modalidades parametrizables por edificio:
 1. **Modalidad Alícuota / Coeficiente de Propiedad:**
    $$\text{Cuota}(d) = \text{Presupuesto Total Ordinario} \times \frac{\text{Coeficiente}(d)}{100}$$

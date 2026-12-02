@@ -66,6 +66,14 @@ En ejecuciones posteriores, reutilizarla con `docker start condomanager-postgres
 
 El Compose configura Redis internamente y publica su puerto local en 6380. Las variables `NEXT_PUBLIC_*` se fijan al compilar el frontend. Las credenciales del ejemplo son de desarrollo; `.env` y los vouchers no se versionan.
 
+En Linux, el backend y el worker de pagos usan uid/gid `1000:1000`. El directorio
+local `uploads/vouchers` debe existir y permitir escritura a ese usuario antes de
+subir archivos. Si Docker lo creó como `root:root`, corregir únicamente ese
+directorio con `sudo chown -R 1000:1000 uploads/vouchers`. Comprobar escritura con
+`docker compose exec backend python -c "import os; print(os.access('/app/uploads/vouchers', os.W_OK))"`.
+Un volumen no escribible devuelve `503 VOUCHER_ALMACENAMIENTO_NO_DISPONIBLE`;
+el arranque saludable de la API no valida los permisos del almacenamiento.
+
 ### 2. API y portal
 
 ```powershell
@@ -119,6 +127,31 @@ docker compose up -d --build --wait --wait-timeout 180 cuotas-worker pagos-worke
 El worker de cuotas puede emitir periodos pendientes desde el día UTC configurado en `CUOTAS_DIA_EMISION`. El de pagos publica outboxes, mantiene vouchers y recupera moras diarias al arrancar y a las 00:05 de Lima. El de notificaciones consume cuotas, pagos, moras v2 y reservas, y procesa reintentos y alertas. Instalar migración y consumidor compatible antes de activar el productor/worker diario. Ver [alcance financiero y límites](specs/05-api/prorrateo-mora-reportes.md).
 
 ## Límites del prototipo
+
+### Pagos: reporte manual, pasarela simulada y reservas
+
+En el portal residente, abrir **Pagos**, seleccionar la unidad y elegir:
+
+- **Reportar pago:** número de operación, fecha y voucher propio como hasta ahora.
+- **Pasarela simulada:** operación automática y plantilla PNG por defecto para
+  todos los usuarios, con la marca SIMULADO. No requiere adjuntar una foto.
+
+Ambos métodos admiten Yape, Plin, BCP, Interbank, BBVA y Scotiabank y requieren
+aprobación de Junta. En **Destino del comprobante** están las cuotas de
+mantenimiento, los conceptos de incidencias y los **pagos de reservas**. Las
+reservas muestran su área, fecha, horario y tarifa histórica. Un comprobante
+cubre un grupo; las gratuitas no generan pagos.
+
+Al aprobar un pago de reservas se registra el cobro y el historial muestra
+**Reserva pagada**. Cancelar una reserva con cobro reembolsable deja un ajuste
+PENDIENTE, sin ejecutar una devolución bancaria. Las tarifas pendientes de
+reservas no participan en el bloqueo por mora de mantenimiento.
+
+Este incremento requiere migración **`20261208_0038`** sobre `20261207_0037`.
+Contrato: [pasarela simulada y reservas](specs/05-api/pasarela-simulada-y-reservas.md).
+Ver [implementación y verificaciones](docs/sprints/PROC-02-pasarela-simulada-y-reservas.md).
+
+### Alcance operativo
 
 - Vouchers privados locales en Docker; el perfil Hobby usa Supabase Storage privado. Descargas autenticadas en ambos casos; archivos previos no se migran solos. Hobby limita subida y descarga remota a 3 MiB.
 - Notificaciones con transporte `SIMULADO`: acredita `ENVIADO`, no entrega física por correo o WhatsApp.

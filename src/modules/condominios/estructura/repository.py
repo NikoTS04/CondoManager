@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.models_audit import AuditoriaLogORM
 from src.modules.condominios.models import Condominio, Departamento, Edificio
+from src.modules.usuarios.models import Usuario, UsuarioDepartamento
 
 
 class EstructuraRepository:
@@ -55,6 +56,40 @@ class EstructuraRepository:
                 )
             ).scalars()
         )
+
+    async def departamentos_con_personas(self, condominio_id: UUID, edificio_id=None, activo=None):
+        consulta = (
+            select(Departamento, Usuario.nombre, Usuario.apellido)
+            .join(Edificio)
+            .outerjoin(
+                UsuarioDepartamento,
+                (UsuarioDepartamento.departamento_id == Departamento.id)
+                & UsuarioDepartamento.es_activo.is_(True),
+            )
+            .outerjoin(Usuario, Usuario.id == UsuarioDepartamento.usuario_id)
+            .where(Edificio.condominio_id == condominio_id)
+        )
+        if edificio_id is not None:
+            consulta = consulta.where(Departamento.edificio_id == edificio_id)
+        if activo is not None:
+            consulta = consulta.where(Departamento.activo.is_(activo))
+        consulta = consulta.order_by(
+            Departamento.edificio_id,
+            Departamento.piso,
+            Departamento.numero,
+            Usuario.apellido,
+            Usuario.nombre,
+            Usuario.id,
+        )
+        filas = (await self.session.execute(consulta)).all()
+        por_id = {}
+        for departamento, nombre, apellido in filas:
+            item = por_id.setdefault(
+                departamento.id, {"departamento": departamento, "personas": []}
+            )
+            if nombre and apellido:
+                item["personas"].append(f"{nombre} {apellido}")
+        return list(por_id.values())
 
     async def departamento(self, condominio_id: UUID, departamento_id: UUID):
         return (

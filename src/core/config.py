@@ -1,10 +1,11 @@
 """Configuración centralizada de la aplicación mediante Pydantic Settings."""
 
+import json
 import os
 from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,6 +44,20 @@ class Settings(BaseSettings):
 
     # CON-22: evidencia privada local durante el prototipo (ruta relativa al proyecto).
     VOUCHERS_DIR: str = "uploads/vouchers"
+    PAGO_LONGITUDES_OPERACION: str = ""
+
+    @field_validator("PAGO_LONGITUDES_OPERACION")
+    @classmethod
+    def formatos_pago_validos(cls, valor):
+        reglas = json.loads(valor or "{}")
+        if not isinstance(reglas, dict) or set(reglas) - {"BCP", "INTERBANK", "BBVA", "SCOTIABANK"}:
+            raise ValueError("Configure longitudes solo para BCP, INTERBANK, BBVA o SCOTIABANK.")
+        for longitudes in reglas.values():
+            if not isinstance(longitudes, list) or not longitudes or any(
+                type(n) is not int or n < 1 or n > 50 for n in longitudes
+            ):
+                raise ValueError("Las longitudes deben ser listas no vacías de enteros entre 1 y 50.")
+        return valor
 
     # JWT y Seguridad
     JWT_SECRET: str = "super_secret_condo_manager_jwt_key_development_only_2026_xyz"

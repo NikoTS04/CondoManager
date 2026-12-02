@@ -116,7 +116,7 @@ class RepartosService:
             denegar()
         return cid, await validar_sesion(usuario, identidad)
 
-    async def _preview(self, cid, iid, aid, solicitud):
+    async def _preview(self, cid, iid, aid, solicitud, *, resolucion=False):
         costo = await self.session.scalar(
             select(ActualizacionIncidencia)
             .join(Incidencia, ActualizacionIncidencia.incidencia_id == Incidencia.id)
@@ -128,17 +128,35 @@ class RepartosService:
         )
         if costo is None or costo.monto is None or costo.monto <= CERO:
             raise APIError(404, "COSTO_NO_REPARTIBLE", "No existe un costo positivo disponible.")
+        unico = await self.session.scalar(
+            select(ActualizacionIncidencia.id).where(
+                ActualizacionIncidencia.incidencia_id == iid,
+                ActualizacionIncidencia.monto_repuesto.is_not(None),
+            )
+        )
+        if unico is not None and not resolucion:
+            raise APIError(
+                409, "REPARTO_SOLO_EN_RESOLUCION",
+                "El costo único se reparte al resolver la incidencia.",
+            )
         query = (
             select(Departamento, Edificio.nombre_bloque)
             .join(Edificio, Departamento.edificio_id == Edificio.id)
             .where(Edificio.condominio_id == cid, Departamento.activo.is_(True))
             .order_by(Departamento.id)
         )
-        if solicitud.alcance == "SELECCIONADOS":
+        incidencia = await self.session.get(Incidencia, iid)
+        por_torre = resolucion and incidencia.alcance == "EDIFICIO"
+        if por_torre:
+            query = query.where(Departamento.edificio_id == select(
+                Departamento.edificio_id
+            ).where(Departamento.id == incidencia.departamento_id).scalar_subquery())
+        elif solicitud.alcance == "SELECCIONADOS":
             query = query.where(Departamento.id.in_(solicitud.departamento_ids))
         filas = (await self.session.execute(query)).all()
         if not filas or (
-            solicitud.alcance == "SELECCIONADOS" and len(filas) != len(solicitud.departamento_ids)
+            not resolucion and solicitud.alcance == "SELECCIONADOS"
+            and len(filas) != len(solicitud.departamento_ids)
         ):
             raise APIError(
                 422, "PARTICIPANTES_INVALIDOS", "Seleccione unidades activas del condominio."
@@ -158,7 +176,7 @@ class RepartosService:
             "actualizacion_id": str(aid),
             "concepto": solicitud.concepto,
             "motivo": solicitud.motivo,
-            "alcance": solicitud.alcance,
+            "alcance": "SELECCIONADOS" if por_torre else solicitud.alcance,
             "metodo": solicitud.metodo,
             "monto": f"{costo.monto:.2f}",
             "moneda": condominio.moneda,
@@ -174,6 +192,40 @@ class RepartosService:
             ],
         }
         return {**datos, "huella": huella(datos)}
+
+    async def preview_resolucion(self, incidencia, costo, metodo):
+        solicitud = ConfigurarReparto(
+            alcance="TODOS", metodo=metodo,
+            concepto=f"Atención de incidencia {str(incidencia.id)[:8]}",
+            motivo="Resolución de incidencia con costo único",
+        )
+        return await self._preview(
+            incidencia.condominio_id, incidencia.id, costo.id, solicitud, resolucion=True
+        )
+
+    async def guardar_reparto(self, vigente, iid, aid, preview, clave, hash_request):
+        """Participa en la transacción del llamador; no confirma por su cuenta."""
+        cid = UUID(str(vigente["condominio_id"]))
+        reparto = RepartoIncidencia(
+            condominio_id=cid, incidencia_id=iid, actualizacion_id=aid,
+            clave_idempotencia=clave, hash_solicitud=hash_request,
+            concepto=preview["concepto"], motivo=preview["motivo"],
+            alcance=preview["alcance"], metodo=preview["metodo"],
+            monto=Decimal(preview["monto"]), instantanea=preview,
+            actor_id=UUID(vigente["sub"]),
+        )
+        self.session.add(reparto)
+        await self.session.flush()
+        for p in preview["participantes"]:
+            self.session.add(CargoIncidencia(
+                reparto_id=reparto.id, departamento_id=UUID(p["departamento_id"]),
+                monto=Decimal(p["monto"]),
+            ))
+        await SQLAlchemyPagosRepository(self.session).auditar(
+            vigente, cid, None, "PUBLICACION_REPARTO_INCIDENCIA", preview["motivo"], {},
+            {"reparto_id": str(reparto.id), **preview},
+        )
+        return {"id": reparto.id, **preview}
 
     async def previsualizar(self, usuario, iid, aid, solicitud):
         async with self.session.begin():
@@ -220,40 +272,9 @@ class RepartosService:
                 raise APIError(
                     409, "REPARTO_DESACTUALIZADO", "Previsualice de nuevo antes de confirmar."
                 )
-            reparto = RepartoIncidencia(
-                condominio_id=cid,
-                incidencia_id=iid,
-                actualizacion_id=aid,
-                clave_idempotencia=clave,
-                hash_solicitud=hash_request,
-                concepto=solicitud.concepto,
-                motivo=solicitud.motivo,
-                alcance=solicitud.alcance,
-                metodo=solicitud.metodo,
-                monto=Decimal(preview["monto"]),
-                instantanea=preview,
-                actor_id=UUID(vigente["sub"]),
-            )
-            self.session.add(reparto)
-            await self.session.flush()
-            for p in preview["participantes"]:
-                self.session.add(
-                    CargoIncidencia(
-                        reparto_id=reparto.id,
-                        departamento_id=UUID(p["departamento_id"]),
-                        monto=Decimal(p["monto"]),
-                    )
-                )
-            await SQLAlchemyPagosRepository(self.session).auditar(
-                vigente,
-                cid,
-                None,
-                "PUBLICACION_REPARTO_INCIDENCIA",
-                solicitud.motivo,
-                {},
-                {"reparto_id": str(reparto.id), **preview},
-            )
-            return {"id": reparto.id, **preview}, True
+            return await self.guardar_reparto(
+                vigente, iid, aid, preview, clave, hash_request
+            ), True
 
     async def cargos(self, usuario, did):
         async with self.session.begin():

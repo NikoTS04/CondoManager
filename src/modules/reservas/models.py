@@ -108,7 +108,7 @@ class CobroReserva(Base):
         ForeignKey("reservas.id", ondelete="RESTRICT"), primary_key=True
     )
     comprobante_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("comprobantes_pago.id", ondelete="RESTRICT"), unique=True, nullable=False
+        ForeignKey("comprobantes_pago.id", ondelete="RESTRICT"), nullable=False
     )
     monto: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     monto_compensado: Mapped[Decimal] = mapped_column(
@@ -117,6 +117,7 @@ class CobroReserva(Base):
     reembolsable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     __table_args__ = (
+        Index("idx_cobros_reserva_comprobante", "comprobante_id"),
         CheckConstraint("monto > 0", name="ck_cobro_reserva_monto"),
         CheckConstraint(
             "monto_compensado >= 0 AND monto_compensado <= monto",

@@ -95,7 +95,7 @@ export function MisReservasList({
               description="No se encontraron áreas comunes activas en este momento."
             />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="panel-registros grid content-start gap-3 sm:grid-cols-2" role="region" aria-label="Áreas comunes" tabIndex={0}>
               {areas.map((area) => (
                 <div
                   key={area.id}
@@ -164,7 +164,7 @@ export function MisReservasList({
               description="Aún no se han programado reservas para los espacios comunes de Villa Bonita 3."
             />
           ) : (
-            <div className="divide-y divide-line">
+            <div className="panel-registros divide-y divide-line" role="region" aria-label="Mis reservas" tabIndex={0}>
               {reservas.map((r) => {
                 const esPropia = r.departamento_id === departamentoId;
                 return (
@@ -188,6 +188,9 @@ export function MisReservasList({
                         {formatHora(r.hora_fin)} ({r.zona_horaria === "UTC" ? "UTC, registro histórico" : "hora de Lima"}) · Tarifa:{" "}
                         <MoneyAmount value={r.costo_reserva} moneda={r.moneda ?? "PEN"} className="font-medium" />
                       </p>
+                      {r.estado_pago && <p className={`text-xs font-semibold ${r.estado_pago === "PAGADO" ? "text-success-700" : "text-muted"}`}>
+                        {r.estado_pago === "PAGADO" ? "Reserva pagada" : r.estado_pago === "PENDIENTE" ? "Pendiente de pago · disponible en Pagos" : "Sin pago pendiente"}
+                      </p>}
                     </div>
 
                     <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">

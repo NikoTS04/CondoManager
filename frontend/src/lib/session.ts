@@ -16,6 +16,7 @@ export interface SessionUser {
   apellido: string;
   rol: UserRole;
   condominio_id: string | null;
+  condominio_nombre?: string | null;
   departamentos: DepartmentLink[];
 }
 
@@ -33,6 +34,7 @@ export function isSessionUser(value: unknown): value is SessionUser {
   const user = value as SessionUser;
   return [user.id, user.email, user.nombre, user.apellido].every((v) => typeof v === "string") &&
     Object.hasOwn(ROLE_LABELS, user.rol) &&
+    (user.condominio_nombre == null || typeof user.condominio_nombre === "string") &&
     ((user.rol === "SUPERADMIN" && user.condominio_id === null) || UUID_PATTERN.test(user.condominio_id || "")) &&
     Array.isArray(user.departamentos) && user.departamentos.every((link) =>
       link && UUID_PATTERN.test(link.departamento_id) && typeof link.numero === "string" &&

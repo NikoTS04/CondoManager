@@ -91,6 +91,24 @@ class CuentaUsuarioConRolResponse(CuentaUsuarioResponse):
     es_superadmin: bool
 
 
+UsoSelector = Literal["SALIENTE_INQUILINO", "SALIENTE_JUNTA", "ENTRANTE", "ASIGNACION"]
+
+
+class UnidadCandidato(BaseModel):
+    departamento_id: UUID
+    edificio_nombre: str
+    numero: str
+    tipo_relacion: TipoRelacion
+
+
+class CandidatoUsuario(BaseModel):
+    id: UUID
+    nombre: str
+    apellido: str
+    email: str
+    unidades: list[UnidadCandidato] = Field(default_factory=list)
+
+
 class VinculoDepartamentoDTO(BaseModel):
     """La tenencia se resuelve por UUID de unidad, no por rol ni número."""
 
@@ -146,6 +164,7 @@ class UsuarioDTO(BaseModel):
     apellido: str
     rol: RolUsuario
     condominio_id: Optional[str]
+    condominio_nombre: str | None = None
     departamentos: List[VinculoDepartamentoDTO] = Field(default_factory=list)
 
 

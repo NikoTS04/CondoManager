@@ -113,6 +113,7 @@ async def verificar(url):
 
         async def comunicados():
             await nav.get_by_role("button", name="Comunicados", exact=True).click()
+            await page.get_by_role("button", name="Nuevo comunicado", exact=True).first.click()
 
         async def cambiar(cid):
             await nav.get_by_role("button", name="Configuración", exact=True).click()
@@ -164,8 +165,9 @@ async def verificar(url):
 
         # Una aprobación que termina después de salir de A no habilita emisión en B.
         await nav.get_by_role("button", name="Presupuesto", exact=True).click()
+        await expect(page.get_by_label("Condominio activo")).to_have_value("Condominio A")
         await expect(page.get_by_text("Borrador cargado.", exact=True)).to_be_visible()
-        await page.get_by_role("button", name="Aprobar presupuesto", exact=True).click()
+        await page.get_by_role("button", name="Aprobar presupuesto del condominio", exact=True).click()
         await (
             page.get_by_role("dialog")
             .get_by_role("button", name="Aprobar presupuesto", exact=True)
@@ -195,6 +197,8 @@ async def verificar(url):
         )
         await nav.get_by_role("button", name="Distribución y emisión", exact=True).click()
         await expect(page.get_by_role("button", name="Emitir cuotas", exact=True)).to_be_disabled()
+        await nav.get_by_role("button", name="Presupuesto", exact=True).click()
+        await expect(page.get_by_label("Condominio activo")).to_have_value("Condominio B")
         assert not errores, errores
         print("CON-77 Chromium: borradores aislados, cambio de contexto y respuesta tardía: OK")
         await browser.close()

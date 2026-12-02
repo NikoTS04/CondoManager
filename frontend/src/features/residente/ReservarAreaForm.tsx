@@ -23,8 +23,18 @@ function minutos(hora: string): number {
   return h * 60 + m;
 }
 
-function horaLocal(valor: number): string {
-  return `${String(Math.floor(valor / 60)).padStart(2, "0")}:${String(valor % 60).padStart(2, "0")}`;
+export function buscarConflictoHorario(
+  horaInicio: string,
+  horaFin: string,
+  ocupados: HorarioOcupado[],
+): HorarioOcupado | null {
+  if (!horaInicio || !horaFin || horaFin <= horaInicio) return null;
+  const inicioMin = minutos(horaInicio);
+  const finMin = minutos(horaFin);
+  return (
+    ocupados.find((h) => inicioMin < minutos(h.hora_fin.slice(0, 5)) && finMin > minutos(h.hora_inicio.slice(0, 5))) ??
+    null
+  );
 }
 
 export interface ReservarAreaFormProps {
@@ -54,14 +64,18 @@ export function ReservarAreaForm({
   onGoToPagos,
   onSolvenciaActualizada,
 }: ReservarAreaFormProps) {
-  const [selectedAreaId, setSelectedAreaId] = useState<string>(areas[0]?.id || "");
-  const [fechaReserva, setFechaReserva] = useState<string>(getTodayLima());
-  const [horaInicio, setHoraInicio] = useState<string>("19:00");
-  const [horaFin, setHoraFin] = useState<string>("22:00");
+  const [selectedAreaId, setSelectedAreaId] = useState<string>("");
+  const [fechaReserva, setFechaReserva] = useState<string>("");
+  const [horaInicio, setHoraInicio] = useState<string>("");
+  const [horaFin, setHoraFin] = useState<string>("");
+  const enCurso = useRef(false);
+  const vigente = useRef(true);
+  useEffect(() => { vigente.current = true; return () => { vigente.current = false; }; }, []);
   const [reservaError, setReservaError] = useState<string | null>(null);
   const [reservaSuccess, setReservaSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [ocupados, setOcupados] = useState<HorarioOcupado[]>([]);
+  const [cargandoDisponibilidad, setCargandoDisponibilidad] = useState<boolean>(false);
   const [errorDisponibilidad, setErrorDisponibilidad] = useState<string | null>(null);
   const [revisionCalendario, setRevisionCalendario] = useState(0);
   const [solvencia, setSolvencia] = useState<Solvencia | null>(null);
@@ -87,8 +101,7 @@ export function ReservarAreaForm({
     return () => { cancelado = true; };
   }, [departamentoId, revisionSolvencia, moraIndicada, deudaIndicada, onSolvenciaActualizada]);
 
-  // Asegura área por defecto si la lista se carga después
-  const effectiveAreaId = areas.some((area) => area.id === selectedAreaId) ? selectedAreaId : areas[0]?.id || "";
+  const effectiveAreaId = areas.some((area) => area.id === selectedAreaId) ? selectedAreaId : "";
   const seleccionada = areas.find((area) => area.id === effectiveAreaId);
   const apertura = seleccionada?.hora_apertura ?? "00:00";
   const cierre = seleccionada?.hora_cierre ?? "23:59";
@@ -99,9 +112,9 @@ export function ReservarAreaForm({
   useEffect(() => {
     if (!effectiveAreaId) return;
     const { inicio, fin } = horarioActual.current;
-    if (inicio >= apertura && fin <= cierre && fin > inicio && minutos(fin) - minutos(inicio) <= duracionMaxima * 60) return;
-    setHoraInicio(apertura);
-    setHoraFin(horaLocal(Math.min(minutos(cierre), minutos(apertura) + Math.min(120, duracionMaxima * 60))));
+    if (!inicio || !fin || (inicio >= apertura && fin <= cierre && fin > inicio && minutos(fin) - minutos(inicio) <= duracionMaxima * 60)) return;
+    setHoraInicio("");
+    setHoraFin("");
   }, [effectiveAreaId, apertura, cierre, duracionMaxima]);
 
   useEffect(() => {
@@ -109,15 +122,22 @@ export function ReservarAreaForm({
     setOcupados([]);
     setErrorDisponibilidad(null);
     if (effectiveAreaId && fechaReserva) {
+      setCargandoDisponibilidad(true);
       void fetchDisponibilidad(effectiveAreaId, fechaReserva)
         .then((data) => { if (!cancelled) setOcupados(data); })
-        .catch(() => { if (!cancelled) setErrorDisponibilidad("No pudimos consultar los horarios ocupados."); });
+        .catch(() => { if (!cancelled) setErrorDisponibilidad("No pudimos consultar los horarios ocupados."); })
+        .finally(() => { if (!cancelled) setCargandoDisponibilidad(false); });
+    } else {
+      setCargandoDisponibilidad(false);
     }
     return () => { cancelled = true; };
   }, [effectiveAreaId, fechaReserva, revisionCalendario, revisionExterna]);
 
+  const conflictoHorario = buscarConflictoHorario(horaInicio, horaFin, ocupados);
+
   async function handleCrearReserva(e: React.FormEvent) {
     e.preventDefault();
+    if (enCurso.current) return;
     setReservaError(null);
     setReservaSuccess(null);
     if (!departamentoId || !condominioId) {
@@ -138,12 +158,24 @@ export function ReservarAreaForm({
       setReservaError("Selecciona un espacio común.");
       return;
     }
+    if (!fechaReserva || !horaInicio || !horaFin) {
+      setReservaError("Completa la fecha y el horario de tu reserva.");
+      return;
+    }
     if (horaInicio < apertura || horaFin > cierre || horaFin <= horaInicio || minutos(horaFin) - minutos(horaInicio) > duracionMaxima * 60) {
       setReservaError("Elige un turno dentro del horario y de la duración máxima del área.");
       return;
     }
+    if (conflictoHorario) {
+      setReservaError(
+        `El horario seleccionado coincide con un turno ya ocupado (${conflictoHorario.hora_inicio.slice(0, 5)} – ${conflictoHorario.hora_fin.slice(0, 5)}). Elige otra hora disponible.`,
+      );
+      return;
+    }
 
+    enCurso.current = true;
     setIsSubmitting(true);
+    try {
     const res = await crearReserva({
       condominio_id: condominioId,
       area_id: effectiveAreaId,
@@ -153,16 +185,28 @@ export function ReservarAreaForm({
       hora_fin: horaFin,
     });
 
-    setIsSubmitting(false);
+    if (!vigente.current) return;
 
     if (res.ok) {
       setRevisionCalendario((value) => value + 1);
-      setReservaSuccess("Reserva confirmada. Puedes consultar su horario y tarifa en Mis reservas.");
+      setReservaSuccess(`${seleccionada?.nombre || "Área común"} · ${fechaReserva} · ${horaInicio}–${horaFin}. Puedes consultar su horario y tarifa en Mis reservas.`);
+      setSelectedAreaId("");
+      setFechaReserva("");
+      setHoraInicio("");
+      setHoraFin("");
+      setOcupados([]);
+      setErrorDisponibilidad(null);
       if (onSuccess) onSuccess();
     } else {
       if (res.errorCode === "HORARIO_NO_DISPONIBLE") setRevisionCalendario((v) => v + 1);
       setReservaError(res.error || "No se pudo registrar la reserva. Inténtalo de nuevo.");
       setRevisionSolvencia((valor) => valor + 1);
+    }
+    } catch (error) {
+      if (vigente.current) setReservaError(error instanceof Error ? error.message : "No pudimos confirmar la reserva. Actualiza Mis reservas antes de reintentar.");
+    } finally {
+      enCurso.current = false;
+      if (vigente.current) setIsSubmitting(false);
     }
   }
 
@@ -211,12 +255,14 @@ export function ReservarAreaForm({
         )}
 
         <form onSubmit={handleCrearReserva} className="space-y-4">
+          <fieldset disabled={isSubmitting} className="space-y-4">
           <Field label="Espacio Común" required>
             <Select
               value={effectiveAreaId}
-              onChange={(e) => setSelectedAreaId(e.target.value)}
+              onChange={(e) => { setSelectedAreaId(e.target.value); setHoraInicio(""); setHoraFin(""); }}
               disabled={estaEnMora || areas.length === 0}
             >
+              <option value="">Selecciona un espacio</option>
               {areas.length === 0 ? (
                 <option value="">No hay espacios disponibles</option>
               ) : (
@@ -240,21 +286,28 @@ export function ReservarAreaForm({
           <Field label="Fecha de Reserva" required>
             <Input
               type="date"
+              min={getTodayLima()}
               value={fechaReserva}
               onChange={(e) => setFechaReserva(e.target.value)}
               disabled={estaEnMora}
             />
           </Field>
 
-          {errorDisponibilidad ? (
+          {cargandoDisponibilidad ? (
+            <p role="status" className="text-xs text-muted">Consultando horarios ocupados…</p>
+          ) : errorDisponibilidad ? (
             <Alert tone="warning">{errorDisponibilidad}</Alert>
           ) : ocupados.length > 0 ? (
-            <div className="rounded-lg bg-canvas p-3 text-sm" aria-live="polite">
-              <p className="font-medium">Horarios ocupados para esta fecha</p>
-              <ul>{ocupados.map((h) => <li key={`${h.hora_inicio}-${h.hora_fin}`}>
+            <div className="rounded-lg border border-warning-200 bg-warning-50 p-3 text-sm" aria-live="polite">
+              <p className="font-medium text-warning-900">Horarios ya ocupados para esta fecha</p>
+              <ul className="lista-acotada mt-1 space-y-0.5 text-warning-800" tabIndex={0} aria-label="Horarios ocupados">{ocupados.map((h) => <li key={`${h.hora_inicio}-${h.hora_fin}`}>
                 {h.hora_inicio.slice(0, 5)} – {h.hora_fin.slice(0, 5)}
               </li>)}</ul>
             </div>
+          ) : effectiveAreaId && fechaReserva ? (
+            <p className="text-xs text-success-700" aria-live="polite">
+              No hay reservas registradas para esta fecha; todo el horario de atención está disponible.
+            </p>
           ) : null}
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -282,6 +335,12 @@ export function ReservarAreaForm({
               />
             </Field>
           </div>
+
+          {conflictoHorario && !estaEnMora && (
+            <Alert tone="warning" title="Horario no disponible">
+              Tu selección ({horaInicio} – {horaFin}) se cruza con un turno ya reservado ({conflictoHorario.hora_inicio.slice(0, 5)} – {conflictoHorario.hora_fin.slice(0, 5)}). Elige otra hora para continuar.
+            </Alert>
+          )}
 
           <div className="pt-2">
             {estaEnMora ? (
@@ -317,7 +376,7 @@ export function ReservarAreaForm({
                 type="submit"
                 variant="primary"
                 fullWidth
-                disabled={areas.length === 0 || !solvencia || solvencia.departamento_id !== departamentoId}
+                disabled={areas.length === 0 || !effectiveAreaId || !fechaReserva || !horaInicio || !horaFin || cargandoDisponibilidad || !!errorDisponibilidad || !solvencia || solvencia.departamento_id !== departamentoId || Boolean(conflictoHorario)}
                 loading={isSubmitting}
                 loadingText="Verificando disponibilidad…"
               >
@@ -325,6 +384,7 @@ export function ReservarAreaForm({
               </Button>
             )}
           </div>
+          </fieldset>
         </form>
       </CardBody>
     </Card>

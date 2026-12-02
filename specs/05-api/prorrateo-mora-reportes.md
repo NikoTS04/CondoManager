@@ -208,6 +208,16 @@ solo consulta versión aprobada y edificio al que está vinculado actualmente;
 sin anexo individual de otros departamentos. PDF/DOCX se exportan desde
 el mismo reporte autorizado, no desde otro presupuesto paralelo.
 
+La pantalla de Junta comparte una selección de torre entre el editor, el fondo y
+el reporte/exportación. El editor conserva el arreglo completo de `items` al
+guardar: filtrar no elimina los gastos de otras torres. Muestra los gastos
+exclusivos de la torre y los comunes o explícitos que la incluyen, rotulando estos
+últimos como compartidos. Los nuevos ítems con torre seleccionada se crean como
+`DIRECTO_EDIFICIO`; la vista general mantiene disponible `POR_PISOS`.
+PUT y la aprobación afectan al agregado completo, no solo a la torre visible.
+Una torre sin unidades activas se advierte antes de asignar nuevos gastos; las
+validaciones contables del servidor permanecen vigentes.
+
 La exportación implementada usa `version` explícita positiva, `formato=pdf|docx`
 y `edificio_id` opcional para administración (obligatorio para residente). La
 versión se comprueba al capturar los datos autorizados; una diferencia responde

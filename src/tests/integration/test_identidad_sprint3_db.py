@@ -629,6 +629,8 @@ async def test_relevo_conserva_historia_financiera_y_reservas(api_usuarios, monk
         json=turno(base, "11111111-1111-1111-1111-111111111101", did=body["departamento_id"]),
     )
     assert response.status_code == 201, response.text
+    from src.tests.pagos_db import cuota_pagable
+    await cuota_pagable(base, body["departamento_id"], "20.00")
     pago = await reportar(client, saliente, numero="504", monto="20.00")
     assert pago.status_code == 202, pago.text
     async with base.sessions() as db, db.begin():

@@ -1,5 +1,5 @@
 import asyncio
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -16,8 +16,12 @@ from src.modules.pagos.mora_diaria import MoraDiariaService
 from src.modules.pagos.repository import SQLAlchemyPagosRepository
 from src.modules.usuarios.demo import id_demo
 from src.modules.usuarios.piloto import CONDOMINIO_PILOTO_ID
+from src.shared.fechas import fecha_lima
 from src.tests.integration.test_alta_usuarios_db import login
-from src.tests.integration.test_asignacion_incidencias_db import junta, reportar_y_asignar
+from src.tests.integration.test_asignacion_incidencias_db import (
+    junta,
+    reportar_y_asignar_historico,
+)
 from src.tests.integration.test_incidencias_db import JUNTA, RUTA, residente
 from src.tests.integration.test_seguimiento_incidencias_db import avance, foto
 from src.tests.pagos_db import did as did_piloto
@@ -39,7 +43,7 @@ def did():
 
 async def costo(client, base, headers, iid=None, version=2, monto="100.01"):
     if iid is None:
-        iid, _ = await reportar_y_asignar(client, headers)
+        iid, _ = await reportar_y_asignar_historico(client, base, headers)
     respuesta = await client.post(
         f"{RUTA}/{iid}/seguimiento",
         headers=headers,
@@ -79,8 +83,8 @@ async def reportar_pago(client, headers, cargos, monto, operacion=None):
         for k, v in {
             "departamento_id": str(did()),
             "banco": "YAPE",
-            "numero_operacion": operacion or str(uuid4()),
-            "fecha_operacion": date.today().isoformat(),
+            "numero_operacion": operacion or f"{uuid4().int % 100000000:08d}",
+            "fecha_operacion": fecha_lima().isoformat(),
             "monto": monto,
         }.items()
     ]
@@ -157,19 +161,20 @@ async def test_paga_uno_y_luego_todos_sin_tocar_cuotas(api_usuarios, monkeypatch
     base.sessions.configure(autoflush=False)
     headers = await junta(client)
     rh = await residente(client)
+    hoy = fecha_lima()
     async with base.sessions() as db, db.begin():
         db.add(
             CuotaMantenimiento(
                 departamento_id=did(),
-                periodo=date.today().strftime("%Y-%m"),
+                periodo=hoy.strftime("%Y-%m"),
                 monto_ordinario=Decimal("50.00"),
                 monto_extraordinario=Decimal("0.00"),
                 monto_mora=Decimal("0.00"),
                 monto_descuento=Decimal("0.00"),
                 monto_total_exigible=Decimal("50.00"),
                 monto_pagado=Decimal("0.00"),
-                fecha_emision=date.today(),
-                fecha_vencimiento=date.today() + timedelta(days=3),
+                fecha_emision=hoy,
+                fecha_vencimiento=hoy + timedelta(days=3),
                 estado="EMITIDA",
                 politica_mora_aplicada={
                     "modalidad": "MONTO_DIARIO",
@@ -231,7 +236,7 @@ async def test_paga_uno_y_luego_todos_sin_tocar_cuotas(api_usuarios, monkeypatch
             condominio,
             cuotas,
             {"sub": str(id_demo(JUNTA)), "rol": "ADMIN_JUNTA"},
-            date.today(),
+            hoy,
         )
         assert resultado is not None
         assert cuotas[0].monto_pagado == Decimal("0.00")
@@ -293,29 +298,33 @@ async def test_observacion_y_rechazo_no_pagan_y_doble_aprobacion_no_duplica(api_
     await publicar(client, headers, iid, aid)
     ruta = f"/api/v1/pagos/cargos-incidencias?departamento_id={did()}"
     cargo = (await client.get(ruta, headers=rh)).json()[0]
-    ids = []
-    for decision in ("OBSERVADO", "RECHAZADO", "APROBADO", "APROBADO"):
-        reporte = await reportar_pago(client, rh, [cargo["id"]], "20.00")
-        assert reporte.status_code == 202, reporte.text
-        pid = reporte.json()["comprobante_id"]
-        ids.append(pid)
-        if decision != "APROBADO":
-            respuesta = await client.post(
-                f"/api/v1/pagos/{pid}/conciliar",
-                headers=headers,
-                json={"decision": decision, "motivo_rechazo": "Revisar evidencia"},
-            )
-            assert respuesta.status_code == 200, respuesta.text
-            assert respuesta.json()["monto_imputado"] == "0.00"
+    reporte = await reportar_pago(client, rh, [cargo["id"]], "20.00")
+    assert reporte.status_code == 202, reporte.text
+    pid = reporte.json()["comprobante_id"]
+    for decision in ("OBSERVADO", "RECHAZADO"):
+        respuesta = await client.post(
+            f"/api/v1/pagos/{pid}/conciliar", headers=headers,
+            json={"decision": decision, "motivo_rechazo": "Revisar evidencia"},
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        assert respuesta.json()["monto_imputado"] == "0.00"
+        if decision == "OBSERVADO":
+            assert (await reportar_pago(client, rh, [cargo["id"]], "20.00")).status_code == 409
+            corregido = await client.put(f"/api/v1/pagos/{pid}/voucher", headers=rh,
+                                         files={"archivo_voucher":foto()})
+            assert corregido.status_code == 202, corregido.text
+    reporte = await reportar_pago(client, rh, [cargo["id"]], "20.00")
+    assert reporte.status_code == 202,reporte.text
+    pid = reporte.json()["comprobante_id"]
     aprobaciones = await asyncio.gather(
         *(
             client.post(
                 f"/api/v1/pagos/{pid}/conciliar", headers=headers, json={"decision": "APROBADO"}
             )
-            for pid in ids[-2:]
+            for _ in range(2)
         )
     )
-    assert sorted(r.status_code for r in aprobaciones) == [200, 409]
+    assert sorted(r.status_code for r in aprobaciones) == [200, 200]
     final = (await client.get(ruta, headers=rh)).json()[0]
     assert final["pagado"] == "20.00"
 
@@ -331,9 +340,9 @@ async def test_el_mismo_voucher_no_cambia_destinos(api_usuarios):
     cargos = (
         await client.get(f"/api/v1/pagos/cargos-incidencias?departamento_id={did()}", headers=rh)
     ).json()
-    reporte = await reportar_pago(client, rh, [cargos[0]["id"]], "20.00", "123456")
-    repetido = await reportar_pago(client, rh, [cargos[0]["id"]], "20.00", "123456")
-    cambiado = await reportar_pago(client, rh, [cargos[1]["id"]], "20.00", "123456")
+    reporte = await reportar_pago(client, rh, [cargos[0]["id"]], "20.00", "00123456")
+    repetido = await reportar_pago(client, rh, [cargos[0]["id"]], "20.00", "00123456")
+    cambiado = await reportar_pago(client, rh, [cargos[1]["id"]], "20.00", "00123456")
     assert reporte.status_code == 202 and repetido.status_code == 200
     assert repetido.json()["comprobante_id"] == reporte.json()["comprobante_id"]
     assert cambiado.status_code == 409

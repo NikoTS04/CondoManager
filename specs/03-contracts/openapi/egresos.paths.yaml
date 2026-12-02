@@ -96,7 +96,7 @@ paths:
       operationId: adjuntarDocumentoEgreso
       tags: [Egresos y caja]
       x-implementation-status: parcial
-      description: En CON-51 solo se admite tipo SUSTENTO sobre egresos BORRADOR; EVIDENCIA_PAGO queda pendiente de CON-52. PNG/JPEG/PDF se validan por contenido con VOUCHER_MAX_BYTES y se guardan en storage privado.
+      description: SUSTENTO se admite en BORRADOR y EVIDENCIA_PAGO en APROBADO o PAGO_PARCIAL. PNG/JPEG/PDF se validan por contenido con VOUCHER_MAX_BYTES y se guardan en storage privado.
       requestBody:
         required: true
         content:
@@ -148,7 +148,7 @@ paths:
     post:
       operationId: presentarEgreso
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       requestBody:
         required: true
         content:
@@ -172,7 +172,7 @@ paths:
     post:
       operationId: decidirAprobacionEgreso
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       requestBody:
         required: true
         content:
@@ -196,7 +196,7 @@ paths:
     post:
       operationId: cancelarEgreso
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       requestBody:
         required: true
         content:
@@ -209,7 +209,41 @@ paths:
                 version_esperada: {type: integer, minimum: 1}
                 motivo: {type: string, minLength: 1, maxLength: 2000}
       responses:
-        '200': {description: Egreso cancelado sin borrar su historial.}
+        '200':
+          description: Egreso cancelado sin borrar su historial.
+          content:
+            application/json:
+              schema: {$ref: './egresos.schemas.yaml#/schemas/Egreso'}
+        '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '404': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '409': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '422': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+  /condominios/{condominio_id}/egresos/{egreso_id}/reabrir:
+    parameters:
+      - {name: condominio_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: egreso_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: reabrirEgreso
+      tags: [Egresos y caja]
+      x-implementation-status: implementado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version_esperada, motivo]
+              properties:
+                version_esperada: {type: integer, minimum: 1}
+                motivo: {type: string, minLength: 1, maxLength: 2000}
+      responses:
+        '200':
+          description: Egreso en borrador con una nueva versión.
+          content:
+            application/json:
+              schema: {$ref: './egresos.schemas.yaml#/schemas/Egreso'}
         '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
         '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
         '404': {$ref: './sprint-2.paths.yaml#/responses/Error'}
@@ -221,7 +255,7 @@ paths:
     get:
       operationId: consultarConfiguracionAprobacionEgresos
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       responses:
         '200':
           description: Umbral null indica configuración pendiente; no se asume default.
@@ -233,7 +267,7 @@ paths:
     put:
       operationId: configurarAprobacionEgresos
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       requestBody:
         required: true
         content:
@@ -256,7 +290,7 @@ paths:
     post:
       operationId: confirmarPagoEgreso
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       description: Confirma transferencia ya ejecutada. Requiere apertura conciliada y evidencia previamente adjuntada al egreso. Pago, ledger y auditoría son atómicos.
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 100}}
@@ -283,7 +317,7 @@ paths:
     post:
       operationId: registrarIntentoPagoFallido
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       description: Conserva el resultado fallido de la ejecución bancaria sin registrar movimiento de caja.
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 100}}
@@ -311,7 +345,7 @@ paths:
     post:
       operationId: revertirPagoEgreso
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 100}}
       requestBody:
@@ -329,13 +363,13 @@ paths:
   /condominios/{condominio_id}/caja:
     parameters:
       - {name: condominio_id, in: path, required: true, schema: {type: string, format: uuid}}
-      - {name: moneda, in: query, schema: {type: string, enum: [PEN, USD]}}
+      - {name: cuenta_id, in: query, schema: {type: string, format: uuid}}
       - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
       - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
     get:
       operationId: consultarCajaOperativa
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       description: Ledger operativo independiente de fondos de moras; saldo derivado, sin apertura automática.
       responses:
         '200':
@@ -351,7 +385,7 @@ paths:
     post:
       operationId: adjuntarEvidenciaAperturaCaja
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       requestBody:
         required: true
         content:
@@ -380,7 +414,7 @@ paths:
     get:
       operationId: consultarEvidenciaAperturaCaja
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       responses:
         '200': {description: Binario privado inline; Cache-Control no-store.}
         '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
@@ -393,7 +427,7 @@ paths:
     post:
       operationId: registrarAperturaCaja
       tags: [Egresos y caja]
-      x-implementation-status: pendiente
+      x-implementation-status: implementado
       description: Apertura explícita por condominio/moneda con saldo conciliado y evidencia; nunca importa saldo histórico automáticamente.
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 100}}
@@ -403,7 +437,11 @@ paths:
           application/json:
             schema: {$ref: './egresos.schemas.yaml#/schemas/AperturaCajaRequest'}
       responses:
-        '201': {description: Apertura y movimiento inicial auditados.}
+        '201':
+          description: Apertura y movimiento inicial auditados.
+          content:
+            application/json:
+              schema: {$ref: './egresos.schemas.yaml#/schemas/AperturaCaja'}
         '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
         '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
         '409': {$ref: './sprint-2.paths.yaml#/responses/Error'}

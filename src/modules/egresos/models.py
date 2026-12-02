@@ -25,10 +25,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, foreign, mapped_column, relationship
 
 from src.core.database import Base
 from src.modules.cuotas.presupuestos.models import ConceptoPresupuestal
+from src.modules.proveedores.models import Proveedor
 
 
 class Egreso(Base):
@@ -49,6 +50,13 @@ class Egreso(Base):
     )
     # UUID sin FK hasta integrar las tablas reales de CON-48/49.
     proveedor_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    proveedor_registrado: Mapped[Proveedor | None] = relationship(
+        primaryjoin=lambda: (
+            (foreign(Egreso.proveedor_id) == Proveedor.id)
+            & (Egreso.condominio_id == Proveedor.condominio_id)
+        ),
+        viewonly=True,
+    )
     contrato_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
     presupuesto_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),

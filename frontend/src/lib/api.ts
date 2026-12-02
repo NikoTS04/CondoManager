@@ -31,6 +31,7 @@ export interface DepartamentoRegistrado {
   saldo_a_favor: string;
   estado_financiero: "AL_DIA" | "EN_MORA" | "OBSERVADO";
   activo: boolean;
+  personas_vinculadas?: string[];
 }
 
 export interface FilaImportacion {
@@ -87,6 +88,57 @@ export function crearBloqueo(cid: string, aid: string, datos: { inicio: string; 
   return recursoRequest(`${rutaAreas(cid)}/${encodeURIComponent(aid)}/bloqueos`, { method: "POST", body: JSON.stringify(datos) });
 }
 
+
+export interface SolicitudCierre {
+  inicio: string | null;
+  fin: string;
+  motivo: string;
+}
+
+export interface VistaCierre {
+  operacion_id: string;
+  inicio: string;
+  fin: string;
+  reservas: {
+    id: string; titular: string | null; departamento: string; edificio: string;
+    inicio: string; fin: string; en_curso: boolean;
+  }[];
+}
+
+export interface AvisosCierre {
+  reservas_canceladas: number;
+  avisos_por_estado: Record<string, number>;
+  items: { reserva_id: string; estado: string }[];
+}
+
+interface CierreConfirmado extends AvisosCierre {
+  bloqueo: BloqueoArea;
+  reservas_en_curso: string[];
+}
+
+export function previsualizarCierre(cid: string, aid: string, datos: SolicitudCierre): Promise<VistaCierre> {
+  return recursoRequest(`${rutaAreas(cid)}/${encodeURIComponent(aid)}/bloqueos/previsualizar`, {
+    method: "POST", body: JSON.stringify(datos),
+  });
+}
+
+export function confirmarCierre(
+  cid: string, aid: string, datos: SolicitudCierre, vista: VistaCierre
+): Promise<CierreConfirmado> {
+  return recursoRequest(`${rutaAreas(cid)}/${encodeURIComponent(aid)}/bloqueos/confirmar`, {
+    method: "POST",
+    body: JSON.stringify({
+      ...datos, operacion_id: vista.operacion_id, reservas_ids: vista.reservas.map((reserva) => reserva.id),
+    }),
+  });
+}
+
+export function consultarAvisosCierre(cid: string, aid: string, bid: string): Promise<AvisosCierre> {
+  return recursoRequest(`${rutaAreas(cid)}/${encodeURIComponent(aid)}/bloqueos/${encodeURIComponent(bid)}/avisos`, {
+    cache: "no-store",
+  });
+}
+
 export function levantarBloqueo(cid: string, aid: string, bid: string): Promise<BloqueoArea> {
   return recursoRequest(`${rutaAreas(cid)}/${encodeURIComponent(aid)}/bloqueos/${encodeURIComponent(bid)}`, { method: "DELETE" });
 }
@@ -134,6 +186,7 @@ export interface Reserva {
   hora_inicio: string;
   hora_fin: string;
   costo_reserva: string;
+  estado_pago?: "PENDIENTE" | "PAGADO" | "NO_APLICA";
   moneda: Moneda;
   zona_horaria: "America/Lima" | "UTC";
   estado: "CONFIRMADA" | "CANCELADA" | "SOLICITADA" | "RECHAZADA" | "COMPLETADA";
@@ -144,6 +197,8 @@ export interface ComprobantePago {
   id: string;
   departamento_id: string;
   cargos_incidencia_ids?: string[];
+  reserva_ids?: string[];
+  origen?: "REPORTE_MANUAL" | "PASARELA_SIMULADA";
   banco: string;
   numero_operacion: string;
   fecha_operacion: string;
@@ -234,6 +289,7 @@ export function crearConceptoPresupuestal(cid: string, datos: { codigo: string; 
 }
 export interface ReporteProrrateo {
   version: number; estado: string; monto_total: string;
+  cuotas?: Record<string, string>;
   edificios: { id: string; nombre: string; pisos: number }[];
   items: { id: string; codigo: string; descripcion: string; seccion: string; monto_periodo: string;
     tipo_movimiento: string; metodo_asignacion: string;
@@ -275,12 +331,14 @@ export async function liberarMoras(id: string, aplicacionId: string, version: nu
   });
   if (!response.ok) throw new Error(obtenerMensajeError(await response.json(), "No se pudo liberar la reserva."));
 }
-export function consultarProrrateo(id: string): Promise<ReporteProrrateo> {
-  return recursoRequest(`/presupuestos/${encodeURIComponent(id)}/prorrateo`);
+export function consultarProrrateo(id: string, edificioId?: string): Promise<ReporteProrrateo> {
+  const query = edificioId ? `?${new URLSearchParams({ edificio_id: edificioId })}` : "";
+  return recursoRequest(`/presupuestos/${encodeURIComponent(id)}/prorrateo${query}`);
 }
 
 export async function exportarProrrateo(id: string, version: number, formato: "pdf" | "docx", edificioId: string): Promise<void> {
   const query = new URLSearchParams({ version: String(version), formato, edificio_id: edificioId });
+  if (!edificioId) query.delete("edificio_id");
   const response = await fetchProtegido(`/presupuestos/${encodeURIComponent(id)}/prorrateo/exportar?${query}`, { headers: getAuthHeaders() });
   if (!response.ok) throw new Error(obtenerMensajeError(await response.json(), "No se pudo generar el reporte."));
   const url = URL.createObjectURL(await response.blob());
@@ -428,6 +486,17 @@ export function listarUsuarios(condominioId: string, limit = 50, offset = 0): Pr
   return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/usuarios?limit=${limit}&offset=${offset}`);
 }
 
+export type UsoSelector = "SALIENTE_INQUILINO" | "SALIENTE_JUNTA" | "ENTRANTE" | "ASIGNACION";
+export interface CandidatoUsuario {
+  id: string; nombre: string; apellido: string; email: string;
+  unidades: Pick<VinculoUsuario, "departamento_id" | "edificio_nombre" | "numero" | "tipo_relacion">[];
+}
+
+export function buscarCandidatos(cid: string, uso: UsoSelector, q: string, limit: number, offset: number): Promise<CandidatoUsuario[]> {
+  const params = new URLSearchParams({ uso, q, limit: String(limit), offset: String(offset) });
+  return recursoRequest(`/condominios/${encodeURIComponent(cid)}/usuarios/candidatos?${params}`);
+}
+
 export function crearUsuario(condominioId: string, datos: CrearUsuarioPayload): Promise<CuentaUsuario> {
   return recursoRequest(`/condominios/${encodeURIComponent(condominioId)}/usuarios`, {
     method: "POST", body: JSON.stringify(datos),
@@ -559,6 +628,23 @@ async function recursoRequest<T>(ruta: string, init: RequestInit = {}): Promise<
 }
 
 export type UrgenciaIncidencia = "BAJA" | "MEDIA" | "ALTA" | "URGENTE";
+export type AlcanceIncidencia = "EDIFICIO" | "CONDOMINIO";
+
+export interface AlertaIncidencia {
+  id: string; categoria: string; categoria_confirmada: string | null;
+  ubicacion: string; alcance: AlcanceIncidencia;
+  estado: "REGISTRADO" | "ASIGNADO" | "EN_PROCESO" | "RESUELTO";
+  creado_en: string;
+}
+
+export function listarCategoriasIncidencia(signal?: AbortSignal): Promise<{ items: string[] }> {
+  return recursoRequest("/incidencias/categorias", { signal, cache: "no-store" });
+}
+
+export function listarAlertasIncidencia(departamentoId: string, offset = 0, signal?: AbortSignal): Promise<{ items: AlertaIncidencia[]; hay_mas: boolean }> {
+  const query = new URLSearchParams({ departamento_id: departamentoId, offset: String(offset), limit: "50" });
+  return recursoRequest(`/incidencias/alertas?${query}`, { signal, cache: "no-store" });
+}
 
 export const NIVELES_INCIDENCIA: Record<UrgenciaIncidencia, string> = {
   BAJA: "Baja", MEDIA: "Media", ALTA: "Alta", URGENTE: "Urgente",
@@ -568,6 +654,7 @@ interface ReporteIncidencia {
   id: string;
   departamento_id: string;
   ubicacion: string;
+  alcance: AlcanceIncidencia;
   categoria: string;
   descripcion: string;
   urgencia: UrgenciaIncidencia;
@@ -670,12 +757,12 @@ export interface AvisoAsignacion {
 }
 
 export function asignarIncidencia(
-  id: string, solicitud: SolicitudAsignacion, clave: string,
+  id: string, solicitud: FormData, clave: string,
 ): Promise<AsignacionIncidencia> {
   return recursoRequest(`/incidencias/${encodeURIComponent(id)}/asignacion`, {
     method: "POST",
     headers: { "Idempotency-Key": clave },
-    body: JSON.stringify(solicitud),
+    body: solicitud,
   });
 }
 
@@ -694,6 +781,8 @@ export interface ActualizacionIncidencia {
   publico: boolean;
   repuesto: string | null;
   monto: string | null;
+  monto_repuesto: string | null;
+  monto_mano_obra: string | null;
   estado_anterior: string | null;
   estado_nuevo: string | null;
   tiene_evidencia: boolean;
@@ -708,9 +797,31 @@ export function registrarSeguimientoIncidencia(
   });
 }
 
-export function resolverIncidencia(id: string, datos: FormData): Promise<Incidencia> {
+export function resolverIncidencia(id: string, datos: FormData, clave: string): Promise<Incidencia> {
   return recursoRequest(`/incidencias/${encodeURIComponent(id)}/resolucion`, {
-    method: "POST", body: datos,
+    method: "POST", body: datos, headers: { "Idempotency-Key": clave },
+  });
+}
+
+export interface ResumenCostoIncidencia {
+  costo: ActualizacionIncidencia | null;
+  repartos: RepartoIncidencia[];
+  requiere_regularizacion: boolean;
+}
+
+export function consultarCostoIncidencia(id: string, signal?: AbortSignal): Promise<ResumenCostoIncidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/costo-unico`, { signal, cache: "no-store" });
+}
+
+export function regularizarCostoIncidencia(id: string, datos: FormData, clave: string): Promise<Incidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/costo-unico`, {
+    method: "POST", body: datos, headers: { "Idempotency-Key": clave },
+  });
+}
+
+export function previsualizarResolucionIncidencia(id: string, metodo: ConfiguracionReparto["metodo"]): Promise<RepartoIncidencia> {
+  return recursoRequest(`/incidencias/${encodeURIComponent(id)}/resolucion/previsualizacion`, {
+    method: "POST", body: JSON.stringify({ metodo }),
   });
 }
 
@@ -784,6 +895,105 @@ export class ApiError extends Error {
     public detalles?: Record<string, unknown>) {
     super(message);
   }
+}
+
+
+export type EstadoEgreso = "BORRADOR" | "PENDIENTE_APROBACION" | "APROBADO" | "RECHAZADO" | "PAGO_PARCIAL" | "PAGADO" | "CANCELADO";
+
+export interface EgresoAdministrativo {
+  id: string;
+  concepto_id: string;
+  proveedor_id: string | null;
+  proveedor: { razon_social: string } | null;
+  concepto_codigo: string;
+  descripcion: string;
+  justificacion: string;
+  moneda: "PEN" | "USD";
+  fecha_gasto: string;
+  monto_pactado: string | null;
+  monto_solicitado: string;
+  monto_aprobado: string | null;
+  monto_pagado: string;
+  estado: EstadoEgreso;
+  version: number;
+  creado_por: string;
+  documentos: { id: string; tipo: string; archivo_nombre: string }[];
+  aprobaciones: { id: string; actor_id: string; decision: string; motivo: string | null; vigente: boolean }[];
+  pagos: { id: string; cuenta_id: string; referencia: string; monto: string; fecha_pago: string; estado: string }[];
+  historial: {
+    id: string; accion: string; motivo: string;
+    estado_anterior_snapshot: { saldo_caja?: string };
+    estado_posterior_snapshot: { saldo_caja?: string; pago_id?: string };
+  }[];
+}
+
+export interface PoliticaEgresos {
+  umbral: string | null;
+  pagos_parciales_habilitados: boolean;
+  version: number;
+  configurada: boolean;
+}
+
+export interface CuentaOperativa {
+  id: string;
+  cuenta_referencia: string;
+  moneda: "PEN" | "USD";
+  saldo: string;
+  activa: boolean;
+}
+
+export interface ResumenCaja {
+  cuentas: CuentaOperativa[];
+  movimientos: { id: string; cuenta_id: string; tipo: string; importe: string; fecha_operacion: string }[];
+}
+
+const rutaFinanzasJunta = (cid: string) => `/condominios/${encodeURIComponent(cid)}`;
+
+export function listarEgresos(cid: string, offset: number, signal?: AbortSignal) {
+  return recursoRequest<{ items: EgresoAdministrativo[]; hay_mas: boolean }>(
+    `${rutaFinanzasJunta(cid)}/egresos?offset=${offset}`, { cache: "no-store", signal },
+  );
+}
+
+export function consultarPoliticaEgresos(cid: string, signal?: AbortSignal) {
+  return recursoRequest<PoliticaEgresos>(
+    `${rutaFinanzasJunta(cid)}/egresos/configuracion-aprobacion`, { cache: "no-store", signal },
+  );
+}
+
+export function consultarEgreso(cid: string, id: string, signal?: AbortSignal) {
+  return recursoRequest<EgresoAdministrativo>(
+    `${rutaFinanzasJunta(cid)}/egresos/${encodeURIComponent(id)}`, { cache: "no-store", signal },
+  );
+}
+
+export function consultarCajaOperativa(cid: string, signal?: AbortSignal) {
+  return recursoRequest<ResumenCaja>(`${rutaFinanzasJunta(cid)}/caja`, { cache: "no-store", signal });
+}
+
+export function mutarEgreso<T>(
+  cid: string, ruta: string, datos: object, method: "POST" | "PATCH" | "PUT" = "POST", clave?: string,
+) {
+  return recursoRequest<T>(`${rutaFinanzasJunta(cid)}${ruta}`, {
+    method, body: JSON.stringify(datos), headers: clave ? { "Idempotency-Key": clave } : undefined,
+  });
+}
+
+export function adjuntarSustentoEgreso(
+  cid: string, archivo: File, destino?: { id: string; tipo: "SUSTENTO" | "EVIDENCIA_PAGO" },
+) {
+  const datos = new FormData();
+  datos.set("archivo", archivo);
+  if (destino) datos.set("tipo", destino.tipo);
+  const ruta = destino ? `/egresos/${destino.id}/documentos` : "/caja/documentos";
+  return recursoRequest<{ id: string }>(`${rutaFinanzasJunta(cid)}${ruta}`, { method: "POST", body: datos });
+}
+
+export function abrirSustentoEgreso(cid: string, egresoId: string, documentoId: string) {
+  return fetchProtegido(
+    `${rutaFinanzasJunta(cid)}/egresos/${egresoId}/documentos/${documentoId}`,
+    { headers: getAuthHeaders(), cache: "no-store" },
+  );
 }
 
 export type AccionExcepcion = "REENVIAR_CORREO" | "CERRAR_CON_MOTIVO" | "REINTENTAR_JOB" | "SOLICITAR_INFORMACION";
@@ -1110,8 +1320,33 @@ export function fetchAreasComunes(condominioId?: string | null): Promise<AreaCom
 
 export interface HorarioOcupado { hora_inicio: string; hora_fin: string }
 
+export interface ReservaAgendaItem {
+  area_id: string;
+  area_nombre: string;
+  fecha_reserva: string;
+  hora_inicio: string;
+  hora_fin: string;
+  tipo: "RESERVA" | "BLOQUEO";
+  es_propia: boolean;
+}
+
 export function fetchDisponibilidad(areaId: string, fecha: string): Promise<HorarioOcupado[]> {
   return recursoRequest(`/areas/${encodeURIComponent(areaId)}/disponibilidad?fecha=${encodeURIComponent(fecha)}`, { cache: "no-store" });
+}
+
+export function fetchAgendaReservas(params?: {
+  areaId?: string;
+  fechaDesde?: string;
+  fechaHasta?: string;
+  condominioId?: string | null;
+}): Promise<ReservaAgendaItem[]> {
+  const query = new URLSearchParams();
+  if (params?.areaId) query.set("area_id", params.areaId);
+  if (params?.fechaDesde) query.set("fecha_desde", params.fechaDesde);
+  if (params?.fechaHasta) query.set("fecha_hasta", params.fechaHasta);
+  if (params?.condominioId) query.set("condominio_id", params.condominioId);
+  const sufijo = query.toString() ? `?${query}` : "";
+  return recursoRequest(`/reservas/agenda${sufijo}`, { cache: "no-store" });
 }
 
 export function fetchReservas(areaId?: string, fecha?: string, condominioId?: string | null): Promise<Reserva[]> {
@@ -1169,15 +1404,22 @@ export async function cancelarReserva(
   }
 }
 
-export async function reportarPago(payload: {
+export interface DatosReportePago {
   departamento_id: string;
   banco: string;
   numero_operacion: string;
   fecha_operacion: string;
   monto: string;
-  archivo_voucher: File;
   cargos_incidencia_ids?: string[];
-}): Promise<{ ok: boolean; error?: string; errorCode?: string; duplicado?: boolean }> {
+  reserva_ids?: string[];
+}
+
+export interface ResultadoReportePago {
+  ok: boolean; error?: string; errorCode?: string; duplicado?: boolean; incierto?: boolean;
+  comprobanteId?: string; numeroOperacion?: string; estado?: ComprobantePago["estado"];
+}
+
+export async function reportarPago(payload: DatosReportePago & { archivo_voucher: File }): Promise<ResultadoReportePago> {
   try {
     const form = new FormData();
     for (const [campo, valor] of Object.entries(payload)) {
@@ -1193,11 +1435,64 @@ export async function reportarPago(payload: {
     });
     const data = await response.json();
     const errorCode = obtenerCodigoError(data);
-    if (!response.ok) return { ok: false, error: obtenerMensajeError(data, "No se pudo reportar el pago."), errorCode };
+    if (!response.ok) return { ok: false, error: obtenerMensajeError(data, "No se pudo reportar el pago."), errorCode, incierto: response.status >= 500 };
+    return { ok: true, duplicado: data.codigo === "VOUCHER_EN_EVALUACION", comprobanteId: data.comprobante_id, numeroOperacion: data.numero_operacion, estado: data.estado };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "No se pudo reportar el pago.", incierto: true };
+  }
+}
+
+export interface CanalPago {
+  codigo: string; nombre: string; longitudes: number[]; patron: string; ayuda: string;
+}
+
+export interface CoberturaPago {
+  tipo: "CUOTAS" | "INCIDENCIAS" | "RESERVAS";
+  obligacion_id: string; comprobante_id: string;
+  estado: "EN_REVISION" | "OBSERVADO"; conflicto: boolean;
+}
+
+export function listarCanalesPago(signal?: AbortSignal): Promise<CanalPago[]> {
+  return recursoRequest("/pagos/canales", { signal, cache: "no-store" });
+}
+
+export function consultarCoberturasPago(departamentoId: string, signal?: AbortSignal): Promise<{ departamento_id: string; coberturas: CoberturaPago[] }> {
+  return recursoRequest(`/pagos/coberturas?${new URLSearchParams({ departamento_id: departamentoId })}`, { signal, cache: "no-store" });
+}
+
+export async function pagarEnLinea(payload: Omit<DatosReportePago, "numero_operacion">, clave: string): Promise<ResultadoReportePago> {
+  try {
+    const response = await fetchProtegido("/pagos/en-linea", {
+      method: "POST", headers: { ...getAuthHeaders(), "Idempotency-Key": clave }, body: JSON.stringify(payload),
+    });
+    const data = await response.json();
+    if (!response.ok) return { ok: false, error: obtenerMensajeError(data, "No se pudo registrar el pago."), errorCode: obtenerCodigoError(data), incierto: response.status >= 500 };
+    return { ok: true, duplicado: ["VOUCHER_EN_EVALUACION", "PAGO_YA_REGISTRADO"].includes(data.codigo), comprobanteId: data.comprobante_id, numeroOperacion: data.numero_operacion, estado: data.estado };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "No se pudo registrar el pago.", incierto: true };
+  }
+}
+
+export async function reportarPagoSimulado(payload: DatosReportePago): Promise<{ ok: boolean; error?: string; errorCode?: string; duplicado?: boolean }> {
+  try {
+    const response = await fetchProtegido("/pagos/pasarela-simulada", {
+      method: "POST", headers: getAuthHeaders(), body: JSON.stringify(payload),
+    });
+    const data = await response.json();
+    if (!response.ok) return { ok: false, error: obtenerMensajeError(data, "No se pudo registrar la simulación."), errorCode: obtenerCodigoError(data) };
     return { ok: true, duplicado: data.codigo === "VOUCHER_EN_EVALUACION" };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "No se pudo reportar el pago." };
+    return { ok: false, error: error instanceof Error ? error.message : "No se pudo registrar la simulación." };
   }
+}
+
+export interface ReservaPendientePago {
+  reserva_id: string; concepto: string; fecha_reserva: string;
+  hora_inicio: string; hora_fin: string; moneda: "PEN" | "USD"; pendiente: string;
+}
+
+export function listarReservasPendientes(departamentoId: string, signal?: AbortSignal): Promise<ReservaPendientePago[]> {
+  return recursoRequest(`/pagos/reservas-pendientes?${new URLSearchParams({ departamento_id: departamentoId })}`, { signal, cache: "no-store" });
 }
 
 export interface ConfiguracionReparto {
@@ -1236,6 +1531,21 @@ export interface CargoIncidencia {
   estado: "PENDIENTE" | "PAGADO";
 }
 
+export interface CuotaPendiente {
+  cuota_id: string; periodo: string; concepto: string; fecha_emision: string;
+  fecha_vencimiento: string; estado: string; monto_total_exigible: string;
+  monto_pagado: string; monto_pendiente: string; monto_pagable: string;
+}
+
+export interface CuotasPendientes {
+  departamento_id: string; condominio_id: string; moneda: "PEN" | "USD";
+  total_pendiente: string; total_pagable: string; cuotas: CuotaPendiente[];
+}
+
+export function listarCuotasPendientes(departamentoId: string, signal?: AbortSignal): Promise<CuotasPendientes> {
+  return recursoRequest(`/pagos/cuotas-pendientes?${new URLSearchParams({ departamento_id: departamentoId })}`, { signal, cache: "no-store" });
+}
+
 function rutaReparto(iid: string, aid: string) {
   return `/incidencias/${encodeURIComponent(iid)}/costos/${encodeURIComponent(aid)}/reparto`;
 }
@@ -1258,7 +1568,7 @@ export function publicarReparto(iid: string, aid: string, datos: ConfiguracionRe
 }
 
 export function listarCargosIncidencias(departamentoId: string, signal?: AbortSignal): Promise<CargoIncidencia[]> {
-  return recursoRequest(`/pagos/cargos-incidencias?departamento_id=${encodeURIComponent(departamentoId)}`, { signal });
+  return recursoRequest(`/pagos/cargos-incidencias?departamento_id=${encodeURIComponent(departamentoId)}`, { signal, cache: "no-store" });
 }
 
 export async function subsanarVoucher(comprobanteId: string, archivo: File): Promise<void> {
@@ -1465,7 +1775,23 @@ export async function conciliarComprobante(
   }
 }
 
-export async function emitirLoteCuotas(periodo: string, condominioId: string): Promise<{ ok: boolean; error?: string; total?: number }> {
+export interface CuotaPeriodo {
+  cuota_id: string; departamento_id: string; departamento_numero: string;
+  edificio_id: string; edificio_nombre: string; coeficiente: string;
+  monto_total_exigible: string; monto_pagado: string; monto_pendiente: string; estado: string;
+}
+
+export interface CuotasPeriodo {
+  condominio_id: string; periodo: string; moneda: Moneda; emitido: boolean;
+  lote_id: string | null; fecha_emision: string | null; total_cuotas: number; cuotas: CuotaPeriodo[];
+}
+
+export function consultarCuotasPeriodo(condominioId: string, periodo: string, signal?: AbortSignal): Promise<CuotasPeriodo> {
+  const query = new URLSearchParams({ condominio_id: condominioId, periodo });
+  return recursoRequest(`/cuotas/por-periodo?${query}`, { signal, cache: "no-store" });
+}
+
+export async function emitirLoteCuotas(periodo: string, condominioId: string): Promise<{ ok: boolean; error?: string; total?: number; errorCode?: string; status?: number; incierto?: boolean }> {
   try {
     const res = await fetchProtegido(`/cuotas/emitir-lote`, {
       method: "POST",
@@ -1480,9 +1806,10 @@ export async function emitirLoteCuotas(periodo: string, condominioId: string): P
       return { ok: true, total: data.total_cuotas_emitidas };
     }
     const err = await res.json();
-    return { ok: false, error: obtenerMensajeError(err, "No se pudo emitir el lote.") };
+    return { ok: false, error: obtenerMensajeError(err, "No se pudo emitir el lote."),
+      errorCode: obtenerCodigoError(err), status: res.status, incierto: res.status >= 500 || res.status === 408 };
   } catch {
-    return { ok: false, error: "No se pudo conectar con la API para emitir el lote." };
+    return { ok: false, error: "No se pudo conectar con la API para emitir el lote.", incierto: true };
   }
 }
 
@@ -1524,23 +1851,6 @@ export function reenviarNotificacion(id: string, nuevo_destinatario?: string): P
   });
 }
 
-export async function enviarComunicadoMasivo(titulo: string, mensaje: string, condominioId: string): Promise<{ ok: boolean; generadas?: number }> {
-  try {
-    const data = await recursoRequest<{ generadas: number }>("/notificaciones/comunicado-masivo", {
-      method: "POST",
-      body: JSON.stringify({
-        condominio_id: condominioId,
-        titulo,
-        mensaje,
-        canal: "EMAIL",
-      }),
-    });
-    return { ok: true, generadas: data.generadas };
-  } catch {
-    return { ok: false };
-  }
-}
-
 export interface DestinoComunicado {
   usuario_id: string; departamento_id: string; edificio_id: string;
   edificio?: string;
@@ -1548,7 +1858,10 @@ export interface DestinoComunicado {
 }
 export interface BorradorComunicado {
   id: string; cantidad: number; creado_en: string; confirmado_en: string | null;
-  contenido: { titulo: string; mensaje: string };
+  contenido: {
+    titulo: string; mensaje: string; remitente?: string;
+    edificio_ids?: string[]; departamento_ids?: string[]; usuario_ids?: string[];
+  };
   destinatarios: DestinoComunicado[];
   conteos?: Partial<Record<NotificacionLog["estado"], number>>;
 }

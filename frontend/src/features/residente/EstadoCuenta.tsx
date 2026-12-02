@@ -95,7 +95,7 @@ export function EstadoCuenta({ departamentoId }: { departamentoId: string }) {
               </Alert>}
               {data.total_movimientos === 0 ? <Alert tone="info" title="Sin movimientos en este periodo">Prueba con otro rango. El saldo inicial puede provenir de periodos anteriores.</Alert> : (
                 <>
-                  <div className="overflow-x-auto rounded-lg border border-line">
+                  <div className="panel-registros rounded-lg border border-line" role="region" aria-label="Movimientos de cuenta" tabIndex={0}>
                     <table className="w-full min-w-[680px] text-sm">
                       <caption className="sr-only">Movimientos del estado de cuenta del departamento seleccionado</caption>
                       <thead className="bg-canvas text-muted"><tr>{["Fecha de registro", "Concepto", "Cargo", "Abono", "Saldo"].map((label, i) => <th key={label} scope="col" className={`px-4 py-3 font-medium ${i > 1 ? "text-right" : "text-left"}`}>{label}</th>)}</tr></thead>
@@ -121,7 +121,7 @@ export function EstadoCuenta({ departamentoId }: { departamentoId: string }) {
               <section className="space-y-3 border-t border-line pt-5" aria-label="Pagos en revisión del periodo">
                 <h3 className="text-sm font-semibold">Pagos en revisión</h3>
                 <p className="text-sm text-muted">Reportados en este rango y todavía pendientes de aprobación. No reducen el saldo.</p>
-                {data.pagos_en_revision.length ? <ul className="divide-y divide-line">{data.pagos_en_revision.map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm"><span>{p.banco} · Operación {p.numero_operacion}<span className="block text-xs text-muted">Reportado el {formatDate(p.fecha_reporte)} · Fecha bancaria {formatDate(p.fecha_operacion)}</span></span><MoneyAmount value={p.monto} moneda={data.moneda} /></li>)}</ul> : <p className="text-sm text-muted">Sin pagos en revisión en este rango.</p>}
+                {data.pagos_en_revision.length ? <ul className="panel-registros divide-y divide-line" aria-label="Pagos en revisión" tabIndex={0}>{data.pagos_en_revision.map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm"><span>{p.banco} · Operación {p.numero_operacion}<span className="block text-xs text-muted">Reportado el {formatDate(p.fecha_reporte)} · Fecha bancaria {formatDate(p.fecha_operacion)}</span></span><MoneyAmount value={p.monto} moneda={data.moneda} /></li>)}</ul> : <p className="text-sm text-muted">Sin pagos en revisión en este rango.</p>}
               </section>
               <p className="text-xs text-muted">Consulta generada el {formatDateTime(data.generado_en)}. No modifica tus movimientos ni recalcula moras.</p>
             </div>

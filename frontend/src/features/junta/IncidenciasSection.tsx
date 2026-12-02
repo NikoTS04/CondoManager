@@ -47,7 +47,7 @@ export function IncidenciasSection() {
         <Card><EmptyState title="No hay incidencias en esta página" /></Card>
       ) : (
         <Card>
-          <ul className="divide-y divide-line">
+          <ul className="lista-acotada divide-y divide-line" aria-label="Incidencias" tabIndex={0}>
             {resultado.items.map((incidencia) => {
               const prioridad = incidencia.prioridad ?? incidencia.urgencia;
               const rechazada = incidencia.estado === "RECHAZADO";
@@ -71,6 +71,7 @@ export function IncidenciasSection() {
                       </time>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {incidencia.alcance === "CONDOMINIO" && <Badge tone="info">Todo el condominio</Badge>}
                       <Badge tone={urgente ? "danger" : "neutral"}>
                         {NIVELES_INCIDENCIA[prioridad]}{incidencia.prioridad === null ? " · reportada" : ""}
                       </Badge>

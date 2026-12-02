@@ -162,6 +162,14 @@ def api_egresos(monkeypatch):
     )
     monkeypatch.setattr("src.modules.egresos.service.get_egresos_storage", lambda: state.storage)
 
+    async def proveedor_no_encontrado(_repo, _cid, _pid):
+        return None
+
+    monkeypatch.setattr(
+        "src.modules.egresos.service.SQLAlchemyProveedoresRepository.obtener_por_id",
+        proveedor_no_encontrado,
+    )
+
     async def sesion():
         yield state.session
 
@@ -340,7 +348,7 @@ def test_documento_invalido_y_excedido_no_se_persisten(api_egresos, monkeypatch)
     assert state.documentos == {}
 
 
-def test_documento_pago_queda_para_con52(api_egresos):
+def test_documento_pago_exige_egreso_aprobado(api_egresos):
     client, state, cid, concepto_id, _ = api_egresos
     created = client.post(f"/api/v1/condominios/{cid}/egresos", json=body(concepto_id))
     egreso_id = created.json()["id"]
@@ -350,7 +358,7 @@ def test_documento_pago_queda_para_con52(api_egresos):
         files={"archivo": ("transferencia.pdf", b"%PDF-1.7\n%%EOF", "application/pdf")},
     )
     assert response.status_code == 409
-    assert response.json()["error_code"] == "CON52_NO_DISPONIBLE"
+    assert response.json()["error_code"] == "EGRESO_ESTADO_INVALIDO"
     assert len(state.storage.files) == 0
 
 
@@ -372,9 +380,9 @@ def test_invalidacion_entrada_monetaria_y_estado_no_editable(api_egresos):
     assert response.json()["error_code"] == "EGRESO_NO_EDITABLE"
 
 
-def test_swagger_registra_rutas_con51_y_no_implementa_aprobacion():
+def test_swagger_registra_egresos_y_aprobaciones():
     paths = app.openapi()["paths"]
     assert "/api/v1/condominios/{condominio_id}/egresos" in paths
     assert "/api/v1/condominios/{condominio_id}/egresos/{egreso_id}" in paths
     assert "/api/v1/condominios/{condominio_id}/egresos/{egreso_id}/documentos" in paths
-    assert "/api/v1/condominios/{condominio_id}/egresos/{egreso_id}/aprobaciones" not in paths
+    assert "post" in paths["/api/v1/condominios/{condominio_id}/egresos/{egreso_id}/aprobaciones"]

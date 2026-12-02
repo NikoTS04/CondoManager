@@ -69,7 +69,7 @@ async def reportar(client, headers, monto="100.00", fecha="2026-10-10"):
         data={
             "departamento_id": str(did("102")),
             "banco": "BCP",
-            "numero_operacion": uuid4().hex,
+            "numero_operacion": f"{uuid4().int % 1000000:06d}",
             "fecha_operacion": fecha,
             "monto": monto,
         },

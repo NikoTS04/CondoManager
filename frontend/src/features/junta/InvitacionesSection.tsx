@@ -75,7 +75,7 @@ export function InvitacionesSection({ condominioId, onCambio }: { condominioId: 
         <Button type="submit" loading={busy} disabled={busy} loadingText="Guardando…">Enviar invitación</Button>
       </form>
       <div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Historial de invitaciones</h3><Button variant="secondary" disabled={busy || loading} onClick={() => setRevision((v) => v + 1)}>Actualizar invitaciones</Button></div>
-      {loading ? <p role="status">Cargando invitaciones…</p> : invitaciones.length === 0 ? <p className="text-sm text-muted">No hay invitaciones en esta página.</p> : <ul className="divide-y divide-line">
+      {loading ? <p role="status">Cargando invitaciones…</p> : invitaciones.length === 0 ? <p className="text-sm text-muted">No hay invitaciones en esta página.</p> : <ul className="lista-acotada divide-y divide-line" aria-label="Invitaciones" tabIndex={0}>
         {invitaciones.map((invitacion) => <li key={invitacion.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0 space-y-1"><p className="break-all text-sm font-medium">{invitacion.email}</p>
             <p className="text-xs text-muted">Vence: {new Date(invitacion.expira_en).toLocaleString("es-PE", { timeZone: "America/Lima" })} · Correo: {invitacion.estado_correo}</p>

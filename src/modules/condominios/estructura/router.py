@@ -14,6 +14,7 @@ from src.modules.condominios.estructura.repository import EstructuraRepository
 from src.modules.condominios.estructura.schemas import (
     CrearDepartamentoRequest,
     CrearEdificioRequest,
+    DepartamentoListadoResponse,
     DepartamentoResponse,
     EdificioResponse,
     EstadoDepartamentoRequest,
@@ -60,7 +61,7 @@ async def crear_edificio(
     return await servicio.crear_edificio(condominio_id, request, actor)
 
 
-@router.get("/departamentos", response_model=list[DepartamentoResponse])
+@router.get("/departamentos", response_model=list[DepartamentoListadoResponse])
 async def listar_departamentos(
     condominio_id: UUID,
     actor: Actor,
