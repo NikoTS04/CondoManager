@@ -57,6 +57,7 @@ class ReservaResponseDTO(BaseModel):
     hora_inicio: time
     hora_fin: time
     costo_reserva: Decimal
+    estado_pago: Literal["PENDIENTE", "PAGADO", "NO_APLICA"] = "PENDIENTE"
     moneda: Literal["PEN", "USD"] = "PEN"
     zona_horaria: Literal["America/Lima", "UTC"] = "America/Lima"
     estado: str  # SOLICITADA, CONFIRMADA, RECHAZADA, CANCELADA, COMPLETADA

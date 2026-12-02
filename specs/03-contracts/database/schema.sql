@@ -205,6 +205,10 @@ CREATE TABLE comprobantes_pago (
     numero_operacion VARCHAR(50) NOT NULL,
     fecha_operacion DATE NOT NULL,
     monto NUMERIC(12,2) NOT NULL CHECK (monto > 0.00),
+    origen TEXT NOT NULL DEFAULT 'REPORTE_MANUAL' CHECK (origen IN ('REPORTE_MANUAL', 'PASARELA_SIMULADA')),
+    cargos_incidencia_ids JSONB NOT NULL DEFAULT '[]',
+    reserva_ids JSONB NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(reserva_ids) = 'array'),
+    CONSTRAINT ck_comprobante_destinos CHECK (reserva_ids = '[]'::jsonb OR cargos_incidencia_ids = '[]'::jsonb),
     url_voucher TEXT NOT NULL,
     idempotency_hash VARCHAR(64) NOT NULL UNIQUE,
     estado VARCHAR(20) NOT NULL DEFAULT 'EN_REVISION' CHECK (estado IN ('EN_REVISION', 'APROBADO', 'RECHAZADO', 'OBSERVADO')),
@@ -300,6 +304,17 @@ CREATE TABLE reservas (
 );
 CREATE INDEX idx_reservas_contexto_unidad ON reservas(condominio_id, departamento_id);
 CREATE INDEX idx_reservas_area_fecha ON reservas(area_id, fecha_reserva, estado);
+
+-- Productor financiero 0038: un cobro por reserva; varios destinos por comprobante.
+CREATE TABLE cobros_reserva (
+    reserva_id UUID PRIMARY KEY REFERENCES reservas(id) ON DELETE RESTRICT,
+    comprobante_id UUID NOT NULL REFERENCES comprobantes_pago(id) ON DELETE RESTRICT,
+    monto NUMERIC(12,2) NOT NULL CHECK (monto > 0),
+    monto_compensado NUMERIC(12,2) NOT NULL DEFAULT 0.00
+        CHECK (monto_compensado >= 0 AND monto_compensado <= monto),
+    reembolsable BOOLEAN NOT NULL DEFAULT TRUE
+);
+CREATE INDEX idx_cobros_reserva_comprobante ON cobros_reserva(comprobante_id);
 
 -- CON-73: bloqueos operativos, outbox y cola de comunicaciones durable.
 CREATE TABLE bloqueos_area (

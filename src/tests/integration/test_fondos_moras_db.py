@@ -282,8 +282,9 @@ async def test_cobertura_total_idempotencia_aprobacion_emision_y_documento(caja)
     async with base.sessions() as db:
         assert (await db.get(Departamento, did())).saldo_a_favor == Decimal("30.00")
     # El snapshot aprobado no cambia al llegar nueva caja.
-    nuevo = await reportar_legacy(client, residente, monto="5.00")
-    await aprobar(client, junta, nuevo.json()["comprobante_id"])
+    from src.tests.pagos_db import reporte_historico
+    nuevo = await reporte_historico(base, residente, monto="5.00", fecha="2026-10-15")
+    await aprobar(client, junta, nuevo)
     assert (
         await client.get(
             f"/api/v1/presupuestos/{p['id']}/prorrateo?edificio_id={eid}", headers=junta
@@ -351,7 +352,8 @@ async def test_retroactivo_comprometido_revierte_todo_y_liberacion_permite_conci
     p, _ = await borrador(client, base, junta, eid, monto="10.00")
     r, _, _ = await reservar(client, junta, p, eid, monto="10.00")
     assert r.status_code == 201
-    retroactivo = await reportar(client, residente, 10, "100.00")
+    from src.tests.pagos_db import reporte_historico
+    retroactivo = await reporte_historico(base, residente)
     rechazo = await client.post(
         f"/api/v1/pagos/{retroactivo}/conciliar", headers=junta, json={"decision": "APROBADO"}
     )
@@ -447,7 +449,8 @@ async def test_cobro_anterior_no_se_adopta_como_caja_historica(diaria, monkeypat
         assert (await db.scalar(select(CobroMoraFondo))).base_no_adoptada == Decimal("10.00")
         assert await db.scalar(select(func.count()).select_from(MovimientoFondoMoras)) == 0
     assert (await fondo(client, junta, eid))["saldo_disponible"] == "0.00"
-    await aprobar(client, junta, await reportar(client, residente, 10, "100.00"))
+    from src.tests.pagos_db import reporte_historico
+    await aprobar(client, junta, await reporte_historico(base, residente))
     assert (await fondo(client, junta, eid))["saldo_disponible"] == "0.00"
 
 
@@ -465,7 +468,8 @@ async def test_reverso_conserva_edificio_original_del_cobro(diaria):
         await db.flush()
         d.edificio_id = otro.id
         destino = otro.id
-    await aprobar(client, junta, await reportar(client, residente, 10, "100.00"))
+    from src.tests.pagos_db import reporte_historico
+    await aprobar(client, junta, await reporte_historico(base, residente))
     async with base.sessions() as db:
         movimientos = list(await db.scalars(select(MovimientoFondoMoras)))
         assert len(movimientos) == 2 and all(m.edificio_id == original for m in movimientos)

@@ -41,7 +41,9 @@ def migrar(connection):
     base = import_module("migrations.versions.20261020_0012_reservas_notificaciones")
     revision = import_module("migrations.versions.20261021_0012_cancelaciones_reserva")
     alertas = import_module("migrations.versions.20261021_0015_alertas_notificaciones")
+    cobertura = import_module("migrations.versions.20261209_0039_cobertura_checkout")
     with Operations.context(MigrationContext.configure(connection)):
+        cobertura.downgrade()
         # Retrocede hasta el esquema vacío de CON-73 para reproducir la tabla histórica de
         # Supabase: creador obligatorio, campo histórico opcional y ausencia de zona_horaria.
         alertas.downgrade()
@@ -98,6 +100,7 @@ def migrar(connection):
         revision.downgrade()
         revision.upgrade()
         alertas.upgrade()
+        cobertura.upgrade()
 
 
 @pytest_asyncio.fixture

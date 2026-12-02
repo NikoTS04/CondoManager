@@ -16,6 +16,7 @@ import {
   fetchDepartamentos,
   fetchReservas,
   fetchComprobantes,
+  fetchSolvencia,
 } from "@/lib/api";
 import { SolvenciaBanner } from "@/components/domain/SolvenciaBanner";
 import { SkeletonList, Spinner } from "@/components/ui/Feedback";
@@ -193,6 +194,11 @@ function ResidenteContent() {
       ? { ...depto, deuda_vencida: solvencia.saldo_vencido, estado_financiero: solvencia.habilitado_reservas ? "AL_DIA" : "EN_MORA" }
       : depto));
   }, []);
+  const actualizarPagos = useCallback(() => {
+    void reloadComprobantes();
+    void reloadReservas();
+    if (departamentoId) void fetchSolvencia(departamentoId).then(actualizarSolvencia).catch(() => {});
+  }, [reloadComprobantes, reloadReservas, departamentoId, actualizarSolvencia]);
 
   return (
     <div className="space-y-6 pb-24 sm:pb-8">
@@ -290,7 +296,7 @@ function ResidenteContent() {
             <ReportarPagoForm
               key={departamentoId}
               departamentoId={departamentoId}
-              onSuccess={reloadComprobantes}
+              onSuccess={actualizarPagos}
               comprobantesExistentes={comprobantes}
             />
             )}

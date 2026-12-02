@@ -44,6 +44,9 @@ from src.modules.pagos.fondos_models import (  # noqa: F401
     MovimientoFondoMoras,
 )
 from src.modules.pagos.models import ComprobantePago, ImputacionPago  # noqa: F401
+from src.modules.pagos.coberturas_models import (  # noqa: F401
+    BloqueoPago, OperacionPago, SolicitudPagoEnLinea,
+)
 from src.modules.pagos.models_mora import (  # noqa: F401
     AjusteDevengoMora,
     ConciliacionDiaria,

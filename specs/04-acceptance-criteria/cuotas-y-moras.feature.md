@@ -1,5 +1,8 @@
 # Criterios de Aceptación: Cuotas, Pagos y Moras (BDD / Gherkin)
 
+Incremento 02/12/2026: Pagos ofrece cuotas, conceptos de incidencias y reservas,
+con métodos manual/simulado según [BDD](pasarela-simulada-y-reservas.feature.md).
+
 ## Portal residente — pagos por selección
 
 ```gherkin

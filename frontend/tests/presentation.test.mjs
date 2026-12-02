@@ -34,8 +34,24 @@ const { calcularCuotaNormalizada } = loadComponent("features/junta/calculos");
 const { ResultadoPago } = loadComponent("components/domain/ResultadoPago");
 const { ConciliacionSection } = loadComponent("features/junta/ConciliacionSection");
 const { ListaAgendaAmbientes } = loadComponent("features/residente/AgendaAmbientes");
+const { VoucherPagoPreview } = loadComponent("features/residente/VoucherPagoPreview");
+const { DestinosPago } = loadComponent("components/domain/DestinosPago");
 const { buscarConflictoHorario } = loadComponent("features/residente/ReservarAreaForm");
 const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
+
+test("la plantilla y el historial muestran solicitud y destinos de reservas", () => {
+  const html = render(VoucherPagoPreview, { banco: "PLIN", monto: "25.01", moneda: "PEN" });
+  assert.match(html, /role="img"/);
+  assert.match(html, /SOLICITUD DE PAGO/);
+  assert.doesNotMatch(html, /SIMULAD/);
+  assert.match(html, /PLIN/);
+  assert.match(html, /25\.01/);
+  assert.doesNotMatch(html, /type="file"/);
+  const historial = render(DestinosPago, { comprobante: { origen: "PASARELA_SIMULADA", reserva_ids: ["r1", "r2"] } });
+  assert.match(historial, /Pago en línea/);
+  assert.match(historial, /2 reserva\(s\)/);
+  assert.doesNotMatch(historial, /Pago de cuotas/);
+});
 
 test("selección de pago muestra obligaciones completas y los avisos generales identifican alcance", () => {
   const html = render(SeleccionPago, {
@@ -51,6 +67,16 @@ test("selección de pago muestra obligaciones completas y los avisos generales i
     ubicacion: "Todo el condominio", alcance: "CONDOMINIO", estado: "EN_PROCESO", creado_en: "2026-12-01T12:00:00Z" }] });
   assert.match(avisos, /Reportado para todo el condominio/);
   assert.match(avisos, /Ascensores/);
+});
+
+test("una obligación cubierta se muestra deshabilitada y otra de igual importe sigue seleccionable", () => {
+  const html = render(SeleccionPago, { items: [
+    { id: "r1", concepto: "Reserva cubierta", detalle: "Parrilla 1", importe: "25.00", bloqueado: true, estadoPago: "Esperando aprobación de Junta" },
+    { id: "r2", concepto: "Reserva disponible", detalle: "Parrilla 2", importe: "25.00" },
+  ], seleccion: ["r2"], onChange() {}, moneda: "PEN", completo: true, onModoChange() {} });
+  assert.match(html, /Esperando aprobación de Junta/);
+  assert.equal((html.match(/disabled=""/g) || []).length, 1);
+  assert.equal((html.match(/checked=""/g) || []).length, 2); // modalidad completa y reserva disponible
 });
 const { ComunicadoEditor } = loadComponent("features/junta/ComunicadoEditor");
 const { ResolucionIncierta, SupervisionCorreo, ContactosSuprimidos, RecordatoriosCuotas } = loadComponent("features/junta/EntregaCorreo");

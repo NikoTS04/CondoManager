@@ -56,7 +56,7 @@ def reportar(flujo, monto):
         data={
             "departamento_id": str(did("102")),
             "banco": "BCP",
-            "numero_operacion": uuid4().hex,
+            "numero_operacion": f"{uuid4().int % 1000000:06d}",
             "fecha_operacion": "2026-10-10",
             "monto": monto,
         },

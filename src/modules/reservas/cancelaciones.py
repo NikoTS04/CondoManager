@@ -51,8 +51,10 @@ class CancelacionesService:
         """Permite consultar las cancelaciones desde otra sesión o tras reiniciar."""
         try:
             query = (
-                select(Reserva, AreaComun)
+                select(Reserva, AreaComun, ComprobantePago)
                 .join(AreaComun, AreaComun.id == Reserva.area_id)
+                .outerjoin(CobroReserva, CobroReserva.reserva_id == Reserva.id)
+                .outerjoin(ComprobantePago, ComprobantePago.id == CobroReserva.comprobante_id)
                 .where(AreaComun.condominio_id == cid)
                 .order_by(Reserva.fecha_reserva, Reserva.hora_inicio, Reserva.id)
             )
@@ -61,8 +63,20 @@ class CancelacionesService:
             if fecha is not None:
                 query = query.where(Reserva.fecha_reserva == fecha)
             return [
-                ReservaResponseDTO(**self.representar(reserva, area))
-                for reserva, area in await self.session.execute(query)
+                ReservaResponseDTO(
+                    **self.representar(reserva, area),
+                    estado_pago=(
+                        "PAGADO"
+                        if pago is not None
+                        and pago.estado == "APROBADO"
+                        and pago.conciliado_en is not None
+                        else "PENDIENTE"
+                        if reserva.costo_reserva > 0
+                        and reserva.estado in {"CONFIRMADA", "COMPLETADA"}
+                        else "NO_APLICA"
+                    ),
+                )
+                for reserva, area, pago in await self.session.execute(query)
                 if puede_ver_departamento(actor, reserva.departamento_id)
             ]
         except SQLAlchemyError as exc:

@@ -35,6 +35,16 @@ tags:
   - name: Egresos y caja
     description: CON-51 registro/consulta/sustento parcialmente implementado; aprobación, pagos y caja objetivo CON-52 pendientes.
 paths:
+  /pagos/canales:
+    $ref: './checkout.paths.yaml#/paths/canales'
+  /pagos/coberturas:
+    $ref: './checkout.paths.yaml#/paths/coberturas'
+  /pagos/en-linea:
+    $ref: './checkout.paths.yaml#/paths/checkout'
+  /pagos/pasarela-simulada:
+    $ref: './pasarela-simulada.paths.yaml#/paths/simular'
+  /pagos/reservas-pendientes:
+    $ref: './pasarela-simulada.paths.yaml#/paths/reservas'
   /incidencias/{incidencia_id}/costos/{actualizacion_id}/reparto/previsualizacion:
     $ref: './repartos-incidencias.paths.yaml#/paths/preview'
   /incidencias/{incidencia_id}/costos/{actualizacion_id}/reparto:

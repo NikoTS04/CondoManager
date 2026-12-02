@@ -48,6 +48,54 @@ async def preparar(base):
     await base.engine.dispose()
 
 
+async def cuota_pagable(base, departamento_id, monto="100.00"):
+    """Deuda explícita, no vencida, para pruebas de acceso que necesitan reportar."""
+    async with base.sessions() as db, db.begin():
+        db.add(CuotaMantenimiento(
+            id=uuid4(), departamento_id=UUID(str(departamento_id)), periodo="2000-12",
+            monto_ordinario=Decimal(monto), monto_total_exigible=Decimal(monto),
+            monto_pagado=Decimal("0.00"), fecha_emision=date(2000,12,1),
+            fecha_vencimiento=date(2099,12,1), estado="PENDIENTE", dias_gracia_aplicados=0,
+        ))
+
+
+async def reporte_historico(base, headers, monto="100.00", fecha="2026-10-10", departamento_id=None):
+    """Antecedente pre-0039: no usa la API para eludir sus guardas nuevas.
+
+    Conserva escenarios de lectura y reconstrucción con reportes ya presentes
+    antes de introducir la exclusión de cobertura y el rechazo de deuda cero.
+    """
+    from io import BytesIO
+
+    from PIL import Image
+
+    from src.core.security import decode_access_token
+    from src.modules.pagos.models import ComprobantePago
+    from src.modules.pagos.models_persistencia import ArchivoVoucher
+    from src.modules.pagos.service import PagosService
+    from src.modules.pagos.storage import VoucherStorage
+
+    actor=decode_access_token(headers["Authorization"].split()[1])
+    uid=UUID(actor["sub"])
+    unidad=UUID(str(departamento_id)) if departamento_id else did()
+    numero=f"{uuid4().int % 1000000:06d}"
+    dia=date.fromisoformat(fecha)
+    salida=BytesIO()
+    Image.new("RGB",(3,3),"white").save(salida,format="PNG")
+    archivo, tipo=VoucherStorage().guardar(salida.getvalue())
+    pid=uuid4()
+    async with base.sessions() as db, db.begin():
+        db.add(ComprobantePago(
+            id=pid,departamento_id=unidad,banco_origen="BCP",numero_operacion=numero,
+            fecha_operacion=dia,monto=Decimal(monto),url_voucher=archivo,estado="EN_REVISION",
+            idempotency_hash=PagosService.calcular_hash_idempotencia(base.cid,"BCP",numero,dia,Decimal(monto)),
+        ))
+        await db.flush()
+        db.add(ArchivoVoucher(nombre=archivo,departamento_id=unidad,usuario_id=uid,
+                             content_type=tipo,size_bytes=len(salida.getvalue()),comprobante_id=pid))
+    return str(pid)
+
+
 @pytest.fixture
 def db_pagos(db_usuarios, monkeypatch, tmp_path):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine

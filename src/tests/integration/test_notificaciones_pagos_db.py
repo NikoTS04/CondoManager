@@ -28,14 +28,14 @@ async def reportar_id(client, usuario, operacion, monto):
 
 async def recorrido(client):
     usuario, junta = await login(client), await login(client, "admin", "Admin123!")
-    aprobado = await reportar_id(client, usuario, "OP-APROBADO", "100.00")
-    observado = await reportar_id(client, usuario, "OP-OBSERVADO", "50.00")
-    rechazado = await reportar_id(client, usuario, "OP-RECHAZADO", "30.00")
+    aprobado = await reportar_id(client, usuario, "100001", "100.00")
     respuesta = await revisar(client, junta, aprobado, "APROBADO", None)
     assert respuesta.status_code == 200, respuesta.text
-    respuesta = await revisar(client, junta, observado, "OBSERVADO", "Imagen ilegible")
-    assert respuesta.status_code == 200, respuesta.text
+    rechazado = await reportar_id(client, usuario, "100003", "30.00")
     respuesta = await revisar(client, junta, rechazado, "RECHAZADO", "Operación no figura")
+    assert respuesta.status_code == 200, respuesta.text
+    observado = await reportar_id(client, usuario, "100002", "50.00")
+    respuesta = await revisar(client, junta, observado, "OBSERVADO", "Imagen ilegible")
     assert respuesta.status_code == 200, respuesta.text
     return aprobado, observado, rechazado
 
@@ -88,9 +88,9 @@ async def test_avisos_de_pago_usan_revision_persistida_y_no_duplican(api_pagos):
 
     # Recepción confirmada: monto, banco y operación del comprobante persistido.
     for id, operacion, monto in (
-        (aprobado, "OP-APROBADO", "100.00"),
-        (observado, "OP-OBSERVADO", "50.00"),
-        (rechazado, "OP-RECHAZADO", "30.00"),
+        (aprobado, "100001", "100.00"),
+        (observado, "100002", "50.00"),
+        (rechazado, "100003", "30.00"),
     ):
         log = indice[(id, "NOTIF_PAGO_RECIBIDO")]
         assert comprobantes[id].numero_operacion == operacion
@@ -128,7 +128,7 @@ async def test_avisos_de_pago_usan_revision_persistida_y_no_duplican(api_pagos):
 async def test_evento_sin_saldo_resultante_queda_como_incidencia(api_pagos):
     client, base = api_pagos
     usuario, junta = await login(client), await login(client, "admin", "Admin123!")
-    id = await reportar_id(client, usuario, "OP-INCOMPLETO", "100.00")
+    id = await reportar_id(client, usuario, "100004", "100.00")
     assert (await revisar(client, junta, id, "APROBADO", None)).status_code == 200
     async with base.sessions() as db, db.begin():
         evento = await db.scalar(

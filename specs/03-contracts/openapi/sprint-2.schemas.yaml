@@ -77,6 +77,7 @@ schemas:
       hora_fin: {$ref: '#/schemas/HoraLocal'}
       zona_horaria: {type: string, enum: [America/Lima, UTC], description: America/Lima para nuevas reservas; UTC solo para registros históricos sin marca local.}
       costo_reserva: {$ref: '#/schemas/Dinero'}
+      estado_pago: {type: string, enum: [PENDIENTE, PAGADO, NO_APLICA]}
       moneda: {type: string, enum: [PEN, USD]}
       estado: {type: string, enum: [SOLICITADA, CONFIRMADA, RECHAZADA, CANCELADA, COMPLETADA]}
       creado_en: {$ref: '#/schemas/InstanteUTC'}
@@ -136,6 +137,13 @@ schemas:
         uniqueItems: true
         items: {$ref: '#/schemas/UUID'}
         description: Destinos explícitos de una unidad; vacía conserva la prelación de cuotas.
+      reserva_ids:
+        type: array
+        default: []
+        maxItems: 100
+        uniqueItems: true
+        items: {$ref: '#/schemas/UUID'}
+        description: Reservas de una unidad; no se mezcla con cargos de incidencias.
       banco:
         type: string
         minLength: 1
@@ -146,8 +154,8 @@ schemas:
         type: string
         minLength: 1
         maxLength: 50
-        pattern: '\S'
-        description: Rechazar blanco; quitar espacios y ceros iniciales, conservando 0 si solo hay ceros.
+        pattern: '^[0-9]+$'
+        description: Nuevos reportes usan longitudes de GET /pagos/canales y conservan ceros iniciales. Hashes históricos mantienen su normalización.
       fecha_operacion: {type: string, format: date}
       monto: {$ref: '#/schemas/DineroPositivo'}
       archivo_voucher:
@@ -164,8 +172,9 @@ schemas:
     required: [comprobante_id, estado, codigo, mensaje, idempotency_hash]
     properties:
       comprobante_id: {$ref: '#/schemas/UUID'}
-      estado: {type: string, const: EN_REVISION}
-      codigo: {type: string, enum: [COMPROBANTE_RECIBIDO, VOUCHER_EN_EVALUACION]}
+      numero_operacion: {type: [string, 'null']}
+      estado: {type: string, enum: [EN_REVISION, APROBADO, OBSERVADO, RECHAZADO]}
+      codigo: {type: string, enum: [COMPROBANTE_RECIBIDO, VOUCHER_EN_EVALUACION, PAGO_YA_REGISTRADO]}
       mensaje: {type: string}
       idempotency_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
   Comprobante:
@@ -175,6 +184,8 @@ schemas:
     properties:
       id: {$ref: '#/schemas/UUID'}
       departamento_id: {$ref: '#/schemas/UUID'}
+      origen: {type: string, enum: [REPORTE_MANUAL, PASARELA_SIMULADA]}
+      reserva_ids: {type: array, items: {$ref: '#/schemas/UUID'}}
       cargos_incidencia_ids:
         type: array
         items: {$ref: '#/schemas/UUID'}

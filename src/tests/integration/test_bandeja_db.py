@@ -10,9 +10,11 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.postgres]
 
 
 async def test_filtros_y_paginas_reales(sistema):
-    client, _, _, residente, junta = sistema
+    client, base, _, residente, junta = sistema
     primero = await reportar(client, residente, fecha="2026-10-10")
-    segundo = await reportar(client, residente, fecha="2026-10-11")
+    # La bandeja sigue consultando superposiciones que preceden a la guarda 0039.
+    from src.tests.pagos_db import reporte_historico
+    segundo = await reporte_historico(base, residente, fecha="2026-10-11", departamento_id=did("102"))
     params = {
         "fecha_desde": "2026-10-10",
         "fecha_hasta": "2026-10-10",

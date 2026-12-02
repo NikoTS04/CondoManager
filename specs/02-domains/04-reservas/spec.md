@@ -13,6 +13,12 @@ condiciones de uso, dinero Decimal y coordinación de persistencia con CON-73.
 ---
 
 ## 2. Propósito y Límites del Dominio
+Desde el incremento 02/12/2026 las tarifas positivas se pagan desde Pagos, como
+grupo separado, mediante reporte manual o pasarela simulada con revisión Junta.
+El productor `CobroReserva` y la compensación se rigen por el
+[contrato de pagos de reservas](../../05-api/pasarela-simulada-y-reservas.md).
+La tarifa pendiente no altera solvencia ni exige cambiar el estado CONFIRMADA.
+
 Ampliación financiera objetivo: [mora diaria y solvencia](../01-cuotas/prorrateo-y-mora-diaria.md).
 Fecha local de Lima, gracia efectiva histórica de la cuota (default 0), no solo
 configuración global vigente. Deuda después del día 10 restringe desde el 11 sin

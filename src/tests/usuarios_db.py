@@ -72,6 +72,8 @@ REVISIONES_API = (
     "20261205_0035_reparacion_esquema",
     "20261206_0036_alcance_incidencias",
     "20261207_0037_costo_unico_incidencias",
+    "20261208_0038_pasarela_simulada_reservas",
+    "20261209_0039_cobertura_checkout",
 )
 
 _ROOT = Path(__file__).resolve().parents[2]

@@ -141,6 +141,11 @@ Una decisión solo modifica un `EN_REVISION`. Repetir el mismo resultado de la r
 
 CON-70 implementa resultado y efectos financieros reales con auditoría y outbox. Aprobación produce `PagoConciliadoEvent`; observación/rechazo, `PagoRevisadoEvent`. Reportar o subsanar no cambia saldos. El saldo resultante y la habilitación informativa de reservas se calculan desde registros reales, no cuotas simuladas ni una plantilla.
 
+Incremento 02/12/2026: la [pasarela simulada](pasarela-simulada-y-reservas.md)
+genera una plantilla privada identificada permanentemente como SIMULADO. No
+inventa cuotas ni saldo, no acredita cobro bancario y exige revisión Junta antes
+de aplicar obligaciones persistidas. El reporte manual mantiene evidencia real.
+
 ## 6. Notificaciones — Alejandro; persistencia CON-73
 
 Las confirmaciones automáticas se originan en los eventos del [catálogo](../03-contracts/events/domain-events-catalog.md). No se requiere que el frontend llame a despacho para completar una reserva o un pago. El registro identifica evento, operación, contexto, destinatario, canal y transporte.

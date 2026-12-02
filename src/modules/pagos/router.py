@@ -5,8 +5,9 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, Query, Response
+from fastapi import APIRouter, Depends, Form, Header, Query, Response
 from fastapi.responses import FileResponse
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.authorization import autorizar_condominio
@@ -14,16 +15,24 @@ from src.core.database import get_db_session
 from src.core.errors import APIError, ErrorResponse
 from src.core.security import get_current_user, require_role
 from src.modules.incidencias.reparto import CargoDTO, RepartosService
+from src.modules.pagos.canales import catalogo_canales
+from src.modules.pagos.coberturas import consultar_coberturas
 from src.modules.pagos.cuotas_pendientes import consultar_cuotas_pendientes
 from src.modules.pagos.persistencia import get_pagos_service
+from src.modules.pagos.reservas import consultar_reservas_pendientes
 from src.modules.pagos.schemas import (
+    CanalPagoDTO,
+    CoberturasPagoResponse,
     ComprobantePagoDTO,
     ComprobanteRecibidoResponse,
     ConciliacionResultResponse,
     ConciliarPagoRequest,
     CuotasPendientesDTO,
     EvaluarMorasRequest,
+    PagoEnLineaRequest,
     ReportarPagoFormulario,
+    ReportarPagoSimuladoRequest,
+    ReservaPendienteDTO,
     SolvenciaResponse,
     SubsanarVoucherRequest,
 )
@@ -32,6 +41,37 @@ from src.modules.pagos.solvencia import get_solvencia_service
 router = APIRouter(tags=["Pagos y Conciliación"])
 
 ESTADOS_COMPROBANTE_VALIDOS = {"EN_REVISION", "APROBADO", "OBSERVADO", "RECHAZADO"}
+
+
+@router.get("/pagos/canales", response_model=list[CanalPagoDTO])
+async def listar_canales_pago(user: dict = Depends(get_current_user)):
+    return catalogo_canales()
+
+
+@router.get("/pagos/coberturas", response_model=CoberturasPagoResponse)
+async def cobertura_pagos(
+    departamento_id: UUID, response: Response,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session, use_cache=False),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Authorization"
+    return await consultar_coberturas(session, user, departamento_id)
+
+
+@router.post("/pagos/en-linea", response_model=ComprobanteRecibidoResponse, status_code=202,
+             responses={200: {"model": ComprobanteRecibidoResponse}, 503: {"model": ErrorResponse}})
+async def pago_en_linea(
+    request: PagoEnLineaRequest, response: Response,
+    clave: Annotated[UUID, Header(alias="Idempotency-Key")],
+    user: dict = Depends(get_current_user), service=Depends(get_pagos_service),
+):
+    try:
+        resultado, creado = await service.checkout(request, clave, user)
+        response.status_code = 202 if creado else 200
+        return resultado
+    except SQLAlchemyError as exc:
+        raise APIError(503, "PAGO_NO_DISPONIBLE", "No se pudo confirmar el pago. Reintenta con la misma clave.") from exc
 
 
 @router.get("/pagos/cuotas-pendientes", response_model=CuotasPendientesDTO)
@@ -104,6 +144,40 @@ async def listar_comprobantes(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get("/pagos/reservas-pendientes", response_model=list[ReservaPendienteDTO])
+async def listar_reservas_pendientes(
+    departamento_id: UUID,
+    response: Response,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db_session, use_cache=False),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Authorization"
+    return await consultar_reservas_pendientes(session, user, departamento_id)
+
+
+@router.post(
+    "/pagos/pasarela-simulada",
+    response_model=ComprobanteRecibidoResponse,
+    status_code=202,
+    responses={200: {"model": ComprobanteRecibidoResponse}, 503: {"model": ErrorResponse}},
+)
+async def reportar_pago_simulado(
+    request: ReportarPagoSimuladoRequest,
+    response: Response,
+    user: dict = Depends(get_current_user),
+    service=Depends(get_pagos_service),
+):
+    try:
+        resultado, creado = await service.reportar_simulado(request, user)
+        response.status_code = 202 if creado else 200
+        return resultado
+    except SQLAlchemyError as exc:
+        raise APIError(
+            503, "PAGO_NO_DISPONIBLE", "No se pudo confirmar el reporte de pago."
+        ) from exc
 
 
 @router.get("/pagos/solvencia/{departamento_id}", response_model=SolvenciaResponse)

@@ -18,6 +18,11 @@
 
 ## Tabla de Transiciones de la Reserva
 
+El pago es una dimensión independiente: pendiente mientras no existe CobroReserva,
+pagada tras aprobación de Junta. CONFIRMADA/COMPLETADA con tarifa positiva
+admiten cobro; CANCELADA no. Cancelar pagada solicita ajuste PENDIENTE sin afirmar
+reembolso; no cambia la máquina de estados de uso ni la solvencia por cuotas.
+
 | Estado Origen | Evento | Estado Destino | Guardas / Precondiciones | Acciones / Efectos |
 | :--- | :--- | :--- | :--- | :--- |
 | `[NULL]` | `SOLICITAR_RESERVA` | `SOLICITADA` | Usuario autenticado vinculado a departamento. | Inicia transacción pesimista. |

@@ -35,6 +35,12 @@ class ComprobantePago(Base):
     cargos_incidencia_ids: Mapped[list] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
     )
+    reserva_ids: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
+    origen: Mapped[str] = mapped_column(
+        Text, nullable=False, default="REPORTE_MANUAL", server_default="REPORTE_MANUAL"
+    )
     url_voucher: Mapped[str] = mapped_column(Text, nullable=False)
     idempotency_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     estado: Mapped[str] = mapped_column(String(20), nullable=False, default="EN_REVISION")
@@ -48,6 +54,16 @@ class ComprobantePago(Base):
     )
 
     __table_args__ = (
+        CheckConstraint(
+            "origen IN ('REPORTE_MANUAL', 'PASARELA_SIMULADA')", name="ck_comprobante_origen"
+        ),
+        CheckConstraint(
+            "jsonb_typeof(reserva_ids) = 'array'", name="ck_comprobante_reservas_array"
+        ),
+        CheckConstraint(
+            "reserva_ids = '[]'::jsonb OR cargos_incidencia_ids = '[]'::jsonb",
+            name="ck_comprobante_destinos",
+        ),
         CheckConstraint("monto > 0.00", name="ck_comprobante_monto"),
         CheckConstraint(
             "estado IN ('EN_REVISION', 'APROBADO', 'RECHAZADO', 'OBSERVADO')",
