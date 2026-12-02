@@ -132,7 +132,7 @@ export function ReportarPagoForm({ departamentoId, onSuccess, comprobantesExiste
         tipo: destino, obligacion_id: id, comprobante_id: resultado.comprobanteId!, estado, conflicto: false,
       })));
     }
-    setAviso({ tone: "success", title: "Pago registrado", message: estado === "APROBADO" ? "Este pago ya fue aprobado por Junta." : "Esperando aprobación de Junta. Las obligaciones reportadas quedan bloqueadas para otro pago." });
+    setAviso({ tone: "success", title: estado === "APROBADO" ? "Pago confirmado" : "Pago registrado", message: estado === "APROBADO" ? "El pago fue confirmado automáticamente y ya se aplicó a tu deuda." : "Esperando aprobación de Junta. Las obligaciones reportadas quedan bloqueadas para otro pago." });
     limpiar();
     onSuccess?.();
   }
@@ -266,8 +266,10 @@ export function ReportarPagoForm({ departamentoId, onSuccess, comprobantesExiste
         <CheckCircle2 className="h-10 w-10 text-success-600" aria-hidden />
         <p className="text-2xl font-semibold tabular-nums">{formatMoney(recibo.monto, moneda)}</p>
         <p>{recibo.banco} · Operación <strong>{recibo.operacion}</strong></p>
-        <Alert tone="info" title={recibo.estado === "APROBADO" ? "Pago aprobado por Junta" : recibo.estado === "OBSERVADO" ? "Requiere subsanación" : recibo.estado === "RECHAZADO" ? "Pago rechazado" : "Esperando aprobación de Junta"}>
-          La recepción del comprobante y su revisión se consultan en el historial.
+        <Alert tone={recibo.estado === "APROBADO" ? "success" : "info"} title={recibo.estado === "APROBADO" ? "Pago confirmado automáticamente" : recibo.estado === "OBSERVADO" ? "Requiere subsanación" : recibo.estado === "RECHAZADO" ? "Pago rechazado" : "Esperando aprobación de Junta"}>
+          {recibo.estado === "APROBADO"
+            ? "El pago fue acreditado automáticamente sin requerir revisión manual. Puedes consultar tu constancia en el historial."
+            : "La recepción del comprobante y su revisión se consultan en el historial."}
         </Alert>
         <Button fullWidth onClick={() => setCheckoutOpen(false)}>Entendido</Button>
       </section> : <form id={checkoutId} className="space-y-4" onSubmit={(e) => { e.preventDefault(); void enviar(true); }}>

@@ -334,6 +334,15 @@ class PagosPersistentesService:
                         "El comprobante ya se reportó con otros destinos.",
                     )
                 if previo.estado == "APROBADO":
+                    if origen == "PASARELA_SIMULADA":
+                        return ComprobanteRecibidoResponse(
+                            comprobante_id=previo.id,
+                            estado=previo.estado,
+                            mensaje="El pago ya fue confirmado automáticamente por la pasarela.",
+                            idempotency_hash=hash_id,
+                            codigo="PAGO_YA_REGISTRADO",
+                            numero_operacion=previo.numero_operacion,
+                        ), False
                     raise APIError(
                         409, "VOUCHER_YA_CONCILIADO", "El comprobante ya fue conciliado."
                     )
@@ -429,10 +438,22 @@ class PagosPersistentesService:
                     },
                 )
                 self._evento(nuevo, condominio.id, "PagoReportadoEvent")
+            if origen == "PASARELA_SIMULADA":
+                await self.revisar(
+                    nuevo.id,
+                    ConciliarPagoRequest(decision="APROBADO"),
+                    usuario,
+                    automatico=True,
+                    transaccion_interna=True,
+                )
             resultado = ComprobanteRecibidoResponse(
                 comprobante_id=nuevo.id,
                 estado=nuevo.estado,
-                mensaje="Comprobante recibido. Pendiente de revisión por la junta.",
+                mensaje=(
+                    "Pago confirmado automáticamente por la pasarela."
+                    if nuevo.estado == "APROBADO"
+                    else "Comprobante recibido. Pendiente de revisión por la junta."
+                ),
                 idempotency_hash=hash_id,
                 numero_operacion=nuevo.numero_operacion,
             )
@@ -479,14 +500,22 @@ class PagosPersistentesService:
                 comprobante_id=id, idempotency_hash=comprobante.idempotency_hash
             )
 
-    async def revisar(self, id: UUID, request: ConciliarPagoRequest, usuario: dict):
-        if usuario.get("rol") not in {"SUPERADMIN", "ADMIN_JUNTA"}:
+    async def revisar(
+        self,
+        id: UUID,
+        request: ConciliarPagoRequest,
+        usuario: dict,
+        *,
+        automatico: bool = False,
+        transaccion_interna: bool = False,
+    ):
+        if not automatico and usuario.get("rol") not in {"SUPERADMIN", "ADMIN_JUNTA"}:
             raise APIError(403, "ACCESO_DENEGADO", "Solo la administración puede revisar pagos.")
         motivo = (request.motivo_rechazo or "").strip() if request.decision != "APROBADO" else ""
         notas = (request.notas_internas or "").strip() or None
         if request.decision != "APROBADO" and not motivo:
             raise APIError(422, "MOTIVO_REQUERIDO", "Indique el motivo de observación o rechazo.")
-        async with self.session.begin():
+        async with self.transaccion_reporte(transaccion_interna):
             comprobante, depto, condominio = await self.repo.comprobante(
                 id, usuario, escritura=True, bloquear=True
             )
@@ -679,7 +708,7 @@ class PagosPersistentesService:
                 condominio.id,
                 depto.id,
                 f"REVISION_PAGO_{request.decision}",
-                motivo or "APROBACION_PAGO_CON70",
+                motivo or ("APROBACION_AUTOMATICA_PASARELA" if automatico else "APROBACION_PAGO_CON70"),
                 anterior,
                 {
                     **resultado.model_dump(mode="json"),
