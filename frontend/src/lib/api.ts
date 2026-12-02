@@ -1788,23 +1788,6 @@ export function reenviarNotificacion(id: string, nuevo_destinatario?: string): P
   });
 }
 
-export async function enviarComunicadoMasivo(titulo: string, mensaje: string, condominioId: string): Promise<{ ok: boolean; generadas?: number }> {
-  try {
-    const data = await recursoRequest<{ generadas: number }>("/notificaciones/comunicado-masivo", {
-      method: "POST",
-      body: JSON.stringify({
-        condominio_id: condominioId,
-        titulo,
-        mensaje,
-        canal: "EMAIL",
-      }),
-    });
-    return { ok: true, generadas: data.generadas };
-  } catch {
-    return { ok: false };
-  }
-}
-
 export interface DestinoComunicado {
   usuario_id: string; departamento_id: string; edificio_id: string;
   edificio?: string;
@@ -1812,7 +1795,10 @@ export interface DestinoComunicado {
 }
 export interface BorradorComunicado {
   id: string; cantidad: number; creado_en: string; confirmado_en: string | null;
-  contenido: { titulo: string; mensaje: string };
+  contenido: {
+    titulo: string; mensaje: string; remitente?: string;
+    edificio_ids?: string[]; departamento_ids?: string[]; usuario_ids?: string[];
+  };
   destinatarios: DestinoComunicado[];
   conteos?: Partial<Record<NotificacionLog["estado"], number>>;
 }

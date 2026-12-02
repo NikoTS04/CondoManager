@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Dialog";
 import { Field, Textarea } from "@/components/ui/Field";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { ComunicadosSection } from "@/features/junta/ComunicadosSection";
+import { ComunicadosSection, type VistaComunicados } from "@/features/junta/ComunicadosSection";
 import { ConciliacionSection } from "@/features/junta/ConciliacionSection";
 import { CuotasSection } from "@/features/junta/CuotasSection";
 import { AsistenteEmision } from "@/features/junta/AsistenteEmision";
@@ -56,6 +56,7 @@ export default function JuntaPortal() {
   const esJunta = user?.rol === "ADMIN_JUNTA";
 
   const [section, setSection] = useState<JuntaSection>("resumen");
+  const [vistaComunicados, setVistaComunicados] = useState<VistaComunicados>("comunicados");
   const [comprobantes, setComprobantes] = useState<ComprobantePago[]>([]);
   const [departamentosRegistrados, setDepartamentosRegistrados] = useState<DepartamentoRegistrado[]>([]);
   const departamentos = useMemo(() => departamentosRegistrados.filter((d) => d.activo).map(departamentoParaPortal), [departamentosRegistrados]);
@@ -90,8 +91,9 @@ export default function JuntaPortal() {
     if (seccion === "excepciones" && (esJunta || isSuperAdmin)) setSection(seccion);
   }, [esJunta, isSuperAdmin]);
 
-  function navegar(destino: JuntaSection) {
+  function navegar(destino: JuntaSection, vista: VistaComunicados = "comunicados") {
     setSection(destino);
+    setVistaComunicados(vista);
     if (destino === "cuotas") void recargarCuotas();
     const usaAncla = destino === "incidencias" || destino === "excepciones";
     if (usaAncla || ["#incidencias", "#excepciones"].includes(window.location.hash)) {
@@ -515,7 +517,7 @@ export default function JuntaPortal() {
             <IncidenciasSection key={condominioActivoId} />
           )}
           {section === "excepciones" && (isSuperAdmin || (esJunta && condominioActivoId)) && (
-            <ExcepcionesSection key={isSuperAdmin ? "global" : condominioActivoId} onRevisarCorreo={() => navegar("comunicados")} />
+            <ExcepcionesSection key={isSuperAdmin ? "global" : condominioActivoId} onRevisarCorreo={() => navegar("comunicados", "entrega")} />
           )}
           {section === "salud" && (
             <SaludAlertasSection
@@ -532,6 +534,7 @@ export default function JuntaPortal() {
               condominioId={condominioActivoId}
               isAuditor={isAuditor}
               onActualizada={() => void loadData()}
+              vistaInicial={vistaComunicados}
             />
           )}
         </div>
