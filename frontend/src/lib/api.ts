@@ -31,6 +31,7 @@ export interface DepartamentoRegistrado {
   saldo_a_favor: string;
   estado_financiero: "AL_DIA" | "EN_MORA" | "OBSERVADO";
   activo: boolean;
+  personas_vinculadas?: string[];
 }
 
 export interface FilaImportacion {

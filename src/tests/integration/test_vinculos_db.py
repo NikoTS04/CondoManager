@@ -166,6 +166,21 @@ async def test_relaciones_mixtas_portal_real_y_operaciones_autorizadas(caso):
         assert len(list(await db.scalars(select(Reserva)))) == 1
 
 
+async def test_catalogo_estructura_expone_nombres_de_vinculos_activos(caso):
+    client, base = caso["client"], caso["base"]
+    await vincular(caso, A, 0, "PROPIETARIO_TITULAR")
+    await vincular(caso, B, 0, "INQUILINO")
+
+    response = await client.get(
+        f"/api/v1/condominios/{base.cid}/departamentos?activo=true",
+        headers=caso["admin"],
+    )
+
+    assert response.status_code == 200, response.text
+    unidad = next(d for d in response.json() if d["id"] == caso["unidades"][0])
+    assert unidad["personas_vinculadas"] == ["Lucía Fernández", "Ana Gómez (Solvente)"]
+
+
 @pytest.mark.parametrize("relacion", ["INQUILINO", "COPROPIETARIO"])
 async def test_primera_relacion_exige_titular(caso, relacion):
     response = await vincular(caso, relacion=relacion)

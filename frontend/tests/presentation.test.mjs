@@ -142,8 +142,10 @@ test("el resumen no confunde presupuesto sin consultar con sin aprobar", () => {
 });
 
 test("moras solo incluye unidades activas en mora y no ofrece simulaciones", () => {
-  const html = render(MorasSection, { loading: false, departamentos: [depto, { ...depto, id: "b", numero: "999", activo: false }, { ...depto, id: "c", numero: "888", estado_financiero: "AL_DIA" }] });
+  const html = render(MorasSection, { loading: false, departamentos: [{ ...depto, personas_vinculadas: ["Gerardo Ramos", "Ana Perez"] }, { ...depto, id: "b", numero: "999", activo: false }, { ...depto, id: "c", numero: "888", estado_financiero: "AL_DIA" }] });
   assert.match(html, /Departamento 402/);
+  assert.match(html, /Piso 4/);
+  assert.match(html, /Gerardo Ramos, Ana Perez/);
   assert.doesNotMatch(html, /999|888|Evaluar moras|Simulación|<button/);
   assert.match(render(MorasSection, { loading: false, departamentos: [] }), /Sin unidades activas en mora/);
 });

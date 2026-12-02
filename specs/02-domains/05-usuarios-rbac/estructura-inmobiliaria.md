@@ -40,7 +40,7 @@ se implementan en `src/modules/condominios/estructura/`.
 | Método | Ruta | Resultado |
 |---|---|---|
 | GET / POST | `/edificios` | Lista / alta 201 |
-| GET | `/departamentos?edificio_id=UUID&activo=true` | Lista contextual; filtros opcionales |
+| GET | `/departamentos?edificio_id=UUID&activo=true` | Lista contextual con nombres de personas vinculadas activas; filtros opcionales |
 | POST | `/edificios/{edificio_id}/departamentos` | Alta 201 |
 | PATCH | `/departamentos/{departamento_id}/estado` | `{ "activo": false }`; recurso actualizado |
 | POST | `/importaciones/previsualizar` | multipart `archivo`; validación sin escrituras |
