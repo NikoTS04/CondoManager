@@ -27,6 +27,20 @@ function horaLocal(valor: number): string {
   return `${String(Math.floor(valor / 60)).padStart(2, "0")}:${String(valor % 60).padStart(2, "0")}`;
 }
 
+export function buscarConflictoHorario(
+  horaInicio: string,
+  horaFin: string,
+  ocupados: HorarioOcupado[],
+): HorarioOcupado | null {
+  if (!horaInicio || !horaFin || horaFin <= horaInicio) return null;
+  const inicioMin = minutos(horaInicio);
+  const finMin = minutos(horaFin);
+  return (
+    ocupados.find((h) => inicioMin < minutos(h.hora_fin.slice(0, 5)) && finMin > minutos(h.hora_inicio.slice(0, 5))) ??
+    null
+  );
+}
+
 export interface ReservarAreaFormProps {
   revisionExterna?: number;
   areas: AreaComun[];
@@ -62,6 +76,7 @@ export function ReservarAreaForm({
   const [reservaSuccess, setReservaSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [ocupados, setOcupados] = useState<HorarioOcupado[]>([]);
+  const [cargandoDisponibilidad, setCargandoDisponibilidad] = useState<boolean>(false);
   const [errorDisponibilidad, setErrorDisponibilidad] = useState<string | null>(null);
   const [revisionCalendario, setRevisionCalendario] = useState(0);
   const [solvencia, setSolvencia] = useState<Solvencia | null>(null);
@@ -109,12 +124,18 @@ export function ReservarAreaForm({
     setOcupados([]);
     setErrorDisponibilidad(null);
     if (effectiveAreaId && fechaReserva) {
+      setCargandoDisponibilidad(true);
       void fetchDisponibilidad(effectiveAreaId, fechaReserva)
         .then((data) => { if (!cancelled) setOcupados(data); })
-        .catch(() => { if (!cancelled) setErrorDisponibilidad("No pudimos consultar los horarios ocupados."); });
+        .catch(() => { if (!cancelled) setErrorDisponibilidad("No pudimos consultar los horarios ocupados."); })
+        .finally(() => { if (!cancelled) setCargandoDisponibilidad(false); });
+    } else {
+      setCargandoDisponibilidad(false);
     }
     return () => { cancelled = true; };
   }, [effectiveAreaId, fechaReserva, revisionCalendario, revisionExterna]);
+
+  const conflictoHorario = buscarConflictoHorario(horaInicio, horaFin, ocupados);
 
   async function handleCrearReserva(e: React.FormEvent) {
     e.preventDefault();
@@ -140,6 +161,12 @@ export function ReservarAreaForm({
     }
     if (horaInicio < apertura || horaFin > cierre || horaFin <= horaInicio || minutos(horaFin) - minutos(horaInicio) > duracionMaxima * 60) {
       setReservaError("Elige un turno dentro del horario y de la duración máxima del área.");
+      return;
+    }
+    if (conflictoHorario) {
+      setReservaError(
+        `El horario seleccionado coincide con un turno ya ocupado (${conflictoHorario.hora_inicio.slice(0, 5)} – ${conflictoHorario.hora_fin.slice(0, 5)}). Elige otra hora disponible.`,
+      );
       return;
     }
 
@@ -240,21 +267,28 @@ export function ReservarAreaForm({
           <Field label="Fecha de Reserva" required>
             <Input
               type="date"
+              min={getTodayLima()}
               value={fechaReserva}
               onChange={(e) => setFechaReserva(e.target.value)}
               disabled={estaEnMora}
             />
           </Field>
 
-          {errorDisponibilidad ? (
+          {cargandoDisponibilidad ? (
+            <p role="status" className="text-xs text-muted">Consultando horarios ocupados…</p>
+          ) : errorDisponibilidad ? (
             <Alert tone="warning">{errorDisponibilidad}</Alert>
           ) : ocupados.length > 0 ? (
-            <div className="rounded-lg bg-canvas p-3 text-sm" aria-live="polite">
-              <p className="font-medium">Horarios ocupados para esta fecha</p>
-              <ul className="lista-acotada" tabIndex={0} aria-label="Horarios ocupados">{ocupados.map((h) => <li key={`${h.hora_inicio}-${h.hora_fin}`}>
+            <div className="rounded-lg border border-warning-200 bg-warning-50 p-3 text-sm" aria-live="polite">
+              <p className="font-medium text-warning-900">Horarios ya ocupados para esta fecha</p>
+              <ul className="lista-acotada mt-1 space-y-0.5 text-warning-800" tabIndex={0} aria-label="Horarios ocupados">{ocupados.map((h) => <li key={`${h.hora_inicio}-${h.hora_fin}`}>
                 {h.hora_inicio.slice(0, 5)} – {h.hora_fin.slice(0, 5)}
               </li>)}</ul>
             </div>
+          ) : effectiveAreaId && fechaReserva ? (
+            <p className="text-xs text-success-700" aria-live="polite">
+              No hay reservas registradas para esta fecha; todo el horario de atención está disponible.
+            </p>
           ) : null}
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -282,6 +316,12 @@ export function ReservarAreaForm({
               />
             </Field>
           </div>
+
+          {conflictoHorario && !estaEnMora && (
+            <Alert tone="warning" title="Horario no disponible">
+              Tu selección ({horaInicio} – {horaFin}) se cruza con un turno ya reservado ({conflictoHorario.hora_inicio.slice(0, 5)} – {conflictoHorario.hora_fin.slice(0, 5)}). Elige otra hora para continuar.
+            </Alert>
+          )}
 
           <div className="pt-2">
             {estaEnMora ? (
@@ -317,7 +357,7 @@ export function ReservarAreaForm({
                 type="submit"
                 variant="primary"
                 fullWidth
-                disabled={areas.length === 0 || !solvencia || solvencia.departamento_id !== departamentoId}
+                disabled={areas.length === 0 || !solvencia || solvencia.departamento_id !== departamentoId || Boolean(conflictoHorario)}
                 loading={isSubmitting}
                 loadingText="Verificando disponibilidad…"
               >

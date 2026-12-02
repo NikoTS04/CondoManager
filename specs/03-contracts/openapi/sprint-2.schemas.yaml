@@ -39,6 +39,18 @@ schemas:
     properties:
       hora_inicio: {$ref: '#/schemas/HoraLocal'}
       hora_fin: {$ref: '#/schemas/HoraLocal'}
+  ReservaAgendaItem:
+    type: object
+    additionalProperties: false
+    required: [area_id, area_nombre, fecha_reserva, hora_inicio, hora_fin, tipo, es_propia]
+    properties:
+      area_id: {$ref: '#/schemas/UUID'}
+      area_nombre: {type: string, minLength: 1}
+      fecha_reserva: {type: string, format: date}
+      hora_inicio: {$ref: '#/schemas/HoraLocal'}
+      hora_fin: {$ref: '#/schemas/HoraLocal'}
+      tipo: {type: string, enum: [RESERVA, BLOQUEO]}
+      es_propia: {type: boolean}
   CrearReserva:
     type: object
     additionalProperties: false

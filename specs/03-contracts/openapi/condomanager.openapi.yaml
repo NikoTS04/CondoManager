@@ -1305,6 +1305,8 @@ paths:
     $ref: './sprint-2.paths.yaml#/paths/~1pagos~1%7Bcomprobante_id%7D~1conciliar'
   /reservas:
     $ref: './sprint-2.paths.yaml#/paths/~1reservas'
+  /reservas/agenda:
+    $ref: './sprint-2.paths.yaml#/paths/~1reservas~1agenda'
 
 components:
   parameters:

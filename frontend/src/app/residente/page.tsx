@@ -34,6 +34,7 @@ import {
   ComprobantesList,
   ReservarAreaForm,
   MisReservasList,
+  AgendaAmbientes,
 } from "@/features/residente";
 
 function ResidenteContent() {
@@ -261,7 +262,12 @@ function ResidenteContent() {
             />
             )}
           </div>
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 space-y-6">
+            <AgendaAmbientes
+              areas={areas}
+              condominioId={contextoId}
+              revisionExterna={revisionCalendario}
+            />
             <MisReservasList
               reservas={reservas.filter((r) => r.departamento_id === departamentoId)}
               areas={areas}

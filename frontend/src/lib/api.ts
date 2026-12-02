@@ -1316,8 +1316,33 @@ export function fetchAreasComunes(condominioId?: string | null): Promise<AreaCom
 
 export interface HorarioOcupado { hora_inicio: string; hora_fin: string }
 
+export interface ReservaAgendaItem {
+  area_id: string;
+  area_nombre: string;
+  fecha_reserva: string;
+  hora_inicio: string;
+  hora_fin: string;
+  tipo: "RESERVA" | "BLOQUEO";
+  es_propia: boolean;
+}
+
 export function fetchDisponibilidad(areaId: string, fecha: string): Promise<HorarioOcupado[]> {
   return recursoRequest(`/areas/${encodeURIComponent(areaId)}/disponibilidad?fecha=${encodeURIComponent(fecha)}`, { cache: "no-store" });
+}
+
+export function fetchAgendaReservas(params?: {
+  areaId?: string;
+  fechaDesde?: string;
+  fechaHasta?: string;
+  condominioId?: string | null;
+}): Promise<ReservaAgendaItem[]> {
+  const query = new URLSearchParams();
+  if (params?.areaId) query.set("area_id", params.areaId);
+  if (params?.fechaDesde) query.set("fecha_desde", params.fechaDesde);
+  if (params?.fechaHasta) query.set("fecha_hasta", params.fechaHasta);
+  if (params?.condominioId) query.set("condominio_id", params.condominioId);
+  const sufijo = query.toString() ? `?${query}` : "";
+  return recursoRequest(`/reservas/agenda${sufijo}`, { cache: "no-store" });
 }
 
 export function fetchReservas(areaId?: string, fecha?: string, condominioId?: string | null): Promise<Reserva[]> {
