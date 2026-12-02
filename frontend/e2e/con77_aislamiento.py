@@ -113,6 +113,7 @@ async def verificar(url):
 
         async def comunicados():
             await nav.get_by_role("button", name="Comunicados", exact=True).click()
+            await page.get_by_role("button", name="Nuevo comunicado", exact=True).first.click()
 
         async def cambiar(cid):
             await nav.get_by_role("button", name="Configuración", exact=True).click()
