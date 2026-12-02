@@ -1,5 +1,5 @@
 import asyncio
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -16,6 +16,7 @@ from src.modules.pagos.mora_diaria import MoraDiariaService
 from src.modules.pagos.repository import SQLAlchemyPagosRepository
 from src.modules.usuarios.demo import id_demo
 from src.modules.usuarios.piloto import CONDOMINIO_PILOTO_ID
+from src.shared.fechas import fecha_lima
 from src.tests.integration.test_alta_usuarios_db import login
 from src.tests.integration.test_asignacion_incidencias_db import (
     junta,
@@ -83,7 +84,7 @@ async def reportar_pago(client, headers, cargos, monto, operacion=None):
             "departamento_id": str(did()),
             "banco": "YAPE",
             "numero_operacion": operacion or str(uuid4()),
-            "fecha_operacion": date.today().isoformat(),
+            "fecha_operacion": fecha_lima().isoformat(),
             "monto": monto,
         }.items()
     ]
@@ -160,19 +161,20 @@ async def test_paga_uno_y_luego_todos_sin_tocar_cuotas(api_usuarios, monkeypatch
     base.sessions.configure(autoflush=False)
     headers = await junta(client)
     rh = await residente(client)
+    hoy = fecha_lima()
     async with base.sessions() as db, db.begin():
         db.add(
             CuotaMantenimiento(
                 departamento_id=did(),
-                periodo=date.today().strftime("%Y-%m"),
+                periodo=hoy.strftime("%Y-%m"),
                 monto_ordinario=Decimal("50.00"),
                 monto_extraordinario=Decimal("0.00"),
                 monto_mora=Decimal("0.00"),
                 monto_descuento=Decimal("0.00"),
                 monto_total_exigible=Decimal("50.00"),
                 monto_pagado=Decimal("0.00"),
-                fecha_emision=date.today(),
-                fecha_vencimiento=date.today() + timedelta(days=3),
+                fecha_emision=hoy,
+                fecha_vencimiento=hoy + timedelta(days=3),
                 estado="EMITIDA",
                 politica_mora_aplicada={
                     "modalidad": "MONTO_DIARIO",
@@ -234,7 +236,7 @@ async def test_paga_uno_y_luego_todos_sin_tocar_cuotas(api_usuarios, monkeypatch
             condominio,
             cuotas,
             {"sub": str(id_demo(JUNTA)), "rol": "ADMIN_JUNTA"},
-            date.today(),
+            hoy,
         )
         assert resultado is not None
         assert cuotas[0].monto_pagado == Decimal("0.00")
