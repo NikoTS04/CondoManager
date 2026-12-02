@@ -220,7 +220,6 @@ test("las mutaciones denegadas o sin red nunca devuelven éxitos simulados", asy
   const acciones = [
     () => api.crearReserva({}), () => api.reportarPago({}),
     () => api.cancelarReserva("reserva"), () => api.conciliarComprobante("pago", "APROBADO"),
-    () => api.enviarComunicadoMasivo("Aviso", "Mensaje", "condominio"),
   ];
   for (const accion of acciones) assert.equal((await accion()).ok, false);
   mock.mock.mockImplementation(async () => { throw new TypeError("Sin conexión"); });
@@ -232,12 +231,14 @@ test("las consultas y los comunicados usan el condominio seleccionado", async (t
   const solicitudes = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     solicitudes.push({ url, init });
-    return new Response(JSON.stringify({ generadas: 2 }));
+    return new Response(JSON.stringify({}));
   });
   await api.fetchComprobantes(cid);
   assert.equal(apiURL(solicitudes[0].url).searchParams.get("condominio_id"), cid);
-  await api.enviarComunicadoMasivo("Aviso", "Mensaje de prueba", cid);
+  await api.previsualizarComunicado({ condominio_id: cid, titulo: "Aviso", mensaje: "Mensaje de prueba" });
   assert.equal(JSON.parse(solicitudes[1].init.body).condominio_id, cid);
+  await api.listarComunicados(cid);
+  assert.equal(apiURL(solicitudes[2].url).searchParams.get("condominio_id"), cid);
 });
 
 test("el cliente conserva códigos y detalles de un conflicto de horario", async (t) => {
@@ -247,11 +248,6 @@ test("el cliente conserva códigos y detalles de un conflicto de horario", async
   await assert.rejects(api.fetchDisponibilidad("area", "2026-12-01"),
     (error) => error.status === 409 && error.errorCode === "HORARIO_NO_DISPONIBLE" && error.detalles.area_id === "area");
   assert.equal((await api.crearReserva({})).errorCode, "HORARIO_NO_DISPONIBLE");
-});
-
-test("el comunicado confirma cola y conserva el número de avisos persistidos", async (t) => {
-  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ generadas: 3, estado_general: "EN_COLA" }), { status: 202 }));
-  assert.deepEqual(await api.enviarComunicadoMasivo("Aviso", "Mensaje", "cid"), { ok: true, generadas: 3 });
 });
 
 test("reporte y subsanación usan multipart sin enviar claves privadas ni Content-Type manual", async (t) => {

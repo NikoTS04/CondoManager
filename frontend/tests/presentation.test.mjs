@@ -52,13 +52,16 @@ test("selección de pago muestra obligaciones completas y los avisos generales i
   assert.match(avisos, /Reportado para todo el condominio/);
   assert.match(avisos, /Ascensores/);
 });
-const { ComunicadoEditor, ResolucionIncierta, CorreoOperacion } = loadComponent("features/junta/CorreoOperacion");
+const { ComunicadoEditor } = loadComponent("features/junta/ComunicadoEditor");
+const { ResolucionIncierta, SupervisionCorreo, ContactosSuprimidos, RecordatoriosCuotas } = loadComponent("features/junta/EntregaCorreo");
+const { ComunicadosSection } = loadComponent("features/junta/ComunicadosSection");
 
 test("correo exige previsualizar y resolver incertidumbre sin reenvío ciego", () => {
-  const editor = render(ComunicadoEditor, { cid: "cid", onActualizada() {} });
+  const editor = render(ComunicadoEditor, { cid: "cid", onEnviado() {}, onCancelar() {} });
   assert.match(editor, /Previsualizar audiencia/);
+  assert.match(editor, /¿A quién se envía\?/);
+  assert.match(editor, /Redactar/);
   assert.doesNotMatch(editor, /Confirmar envío a/);
-  assert.match(editor, /Solo correo/);
   const resolver = render(ResolucionIncierta, {
     aviso: { id: "nid", ciclo: 1, intentos: 1 }, onActualizada() {},
   });
@@ -68,9 +71,26 @@ test("correo exige previsualizar y resolver incertidumbre sin reenvío ciego", (
 });
 
 test("la supervisión en carga no inventa un estado saludable ni habilita reactivación al auditor", () => {
-  const html = render(CorreoOperacion, { cid: "cid", isAuditor: true });
+  const html = [SupervisionCorreo, ContactosSuprimidos, RecordatoriosCuotas]
+    .map((c) => render(c, { cid: "cid", isAuditor: true })).join("");
   assert.match(html, /Consultando operación/);
-  assert.doesNotMatch(html, /Proveedor habilitado|Reactivar con auditoría|Guardar política/);
+  assert.doesNotMatch(html, /Activo|Reactivar con auditoría|Guardar política/);
+});
+
+test("comunicados separa el envío de la operación y el auditor no puede redactar", () => {
+  const props = { loading: false, notificaciones: [], condominioId: "cid", onActualizada() {} };
+  const junta = render(ComunicadosSection, { ...props, isAuditor: false });
+  assert.match(junta, /Nuevo comunicado/);
+  assert.match(junta, /Entrega y operación/);
+  assert.match(junta, /Cargando comunicados/);
+  assert.doesNotMatch(junta, /Historial de correos|Contactos suprimidos/);
+  const auditor = render(ComunicadosSection, { ...props, isAuditor: true });
+  assert.match(auditor, /Solo lectura/);
+  assert.doesNotMatch(auditor, /Nuevo comunicado/);
+  const entrega = render(ComunicadosSection, { ...props, isAuditor: true, vistaInicial: "entrega" });
+  assert.match(entrega, /Historial de correos/);
+  const sinCondominio = render(ComunicadosSection, { ...props, condominioId: null, isAuditor: false });
+  assert.match(sinCondominio, /Elige un condominio/);
 });
 const depto = { id: "unidad-a", numero: "402", piso: 4, coeficiente: "0.6800", saldo_a_favor: "25.50", deuda_vencida: "123.45", estado_financiero: "EN_MORA", activo: true };
 
