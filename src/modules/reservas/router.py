@@ -28,6 +28,7 @@ from src.modules.reservas.schemas import (
     CrearReservaRequest,
     ErrorResponse,
     HorarioOcupado,
+    ReservaAgendaItem,
     ReservaResponseDTO,
 )
 from src.modules.reservas.service import (
@@ -110,6 +111,50 @@ async def listar_reservas(
     if area_id is not None:
         await AreasService(areas_repository).verificar_historial(area_id, user)
     return await cancelaciones.historial(cid, user, area_id, fecha)
+
+
+@router.get(
+    "/reservas/agenda",
+    response_model=List[ReservaAgendaItem],
+    status_code=status.HTTP_200_OK,
+    summary="Agenda compartida de horarios reservados y bloqueados del condominio",
+    responses={503: {"model": ErrorResponse, "description": "Agenda no disponible."}},
+)
+async def listar_agenda_reservas(
+    response: Response,
+    area_id: Optional[uuid.UUID] = Query(None, description="Filtrar por un área común específica"),
+    fecha_desde: Optional[date] = Query(
+        None, description="Fecha inicial de consulta en hora de Lima (por defecto hoy)"
+    ),
+    fecha_hasta: Optional[date] = Query(
+        None, description="Fecha final de consulta en hora de Lima (por defecto +30 días)"
+    ),
+    condominio_id: uuid.UUID | None = None,
+    user: dict = Depends(get_current_user),
+    areas_repository=Depends(get_areas_repository),
+    disponibilidad=Depends(get_disponibilidad_repository),
+):
+    """Muestra a todos los residentes autorizados las reservas confirmadas y bloqueos sin datos privados."""
+    cid = contexto_consulta(user, condominio_id)
+    desde, hasta = DisponibilidadService.resolver_rango_agenda(fecha_desde, fecha_hasta)
+    areas_service = AreasService(areas_repository)
+    if area_id is not None:
+        areas = [await areas_service.publica(area_id, user, condominio_id=cid)]
+    else:
+        areas = await areas_service.catalogo(user, cid)
+    reservas, bloqueos = await disponibilidad.ocupaciones_rango(
+        cid, [area.id for area in areas], desde, hasta
+    )
+    departamentos_propios = {
+        str(v["departamento_id"])
+        for v in user.get("departamentos", [])
+        if v.get("es_activo", True) and v.get("departamento_id") is not None
+    }
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Authorization"
+    return DisponibilidadService.construir_agenda(
+        areas, reservas, bloqueos, desde, hasta, departamentos_propios
+    )
 
 
 def get_areas_reserva_repository(solvencia=Depends(get_solvencia_service)):
