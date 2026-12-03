@@ -1,6 +1,6 @@
 """Endpoints de cierre mensual y balance PDF (REP-03/REP-04)."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -10,10 +10,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db_session
 from src.core.errors import APIError
 from src.core.security import get_current_user
+from src.modules.reportes import consultas, publicaciones
 from src.modules.reportes.schemas import (
+    BalancePublicado,
     CierreMensualDetalle,
     EjecutarCierreRequest,
+    Indicadores,
     ListaCierres,
+    ListaPublicados,
+    ReporteMorosidad,
 )
 from src.modules.reportes.service import ReportesService
 
@@ -23,6 +28,86 @@ Session = Annotated[AsyncSession, Depends(get_db_session)]
 SessionCierre = Annotated[AsyncSession, Depends(get_db_session, use_cache=False)]
 UsuarioActual = Annotated[dict, Depends(get_current_user)]
 RUTA_CIERRES = "/condominios/{condominio_id}/reportes/cierres"
+RUTA_REPORTES = "/condominios/{condominio_id}/reportes"
+
+
+@router.get(RUTA_REPORTES + "/morosidad", response_model=ReporteMorosidad)
+async def consultar_morosidad(
+    condominio_id: UUID,
+    actor: UsuarioActual,
+    session: SessionCierre,
+    response: Response,
+    periodo: str | None = None,
+    edificio_id: UUID | None = None,
+    estado: Literal["TODOS", "AL_DIA", "DEUDOR", "EN_MORA"] = "TODOS",
+    offset: int = Query(0, ge=0),
+    limit: int = Query(25, ge=1, le=100),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await consultas.morosidad(
+        session,
+        actor,
+        condominio_id,
+        periodo=periodo,
+        edificio_id=edificio_id,
+        estado=estado,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.get(RUTA_REPORTES + "/indicadores", response_model=Indicadores)
+async def consultar_indicadores(
+    condominio_id: UUID,
+    periodo: str,
+    actor: UsuarioActual,
+    session: SessionCierre,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await consultas.indicadores(session, actor, condominio_id, periodo)
+
+
+@router.post(RUTA_CIERRES + "/{periodo}/publicar", response_model=BalancePublicado)
+async def publicar_balance(
+    condominio_id: UUID,
+    periodo: str,
+    actor: UsuarioActual,
+    session: Session,
+):
+    return await publicaciones.publicar(session, actor, condominio_id, periodo)
+
+
+@router.get(RUTA_REPORTES + "/publicados", response_model=ListaPublicados)
+async def listar_publicados(
+    condominio_id: UUID,
+    actor: UsuarioActual,
+    session: Session,
+    response: Response,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(25, ge=1, le=100),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await publicaciones.listar_publicados(session, actor, condominio_id, offset, limit)
+
+
+@router.get(RUTA_REPORTES + "/publicados/{periodo}/balance.pdf")
+async def descargar_publicado(
+    condominio_id: UUID,
+    periodo: str,
+    actor: UsuarioActual,
+    session: Session,
+):
+    pdf = await publicaciones.pdf_publicado(session, actor, condominio_id, periodo)
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'attachment; filename="Balance_Publicado_{periodo}.pdf"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get(RUTA_CIERRES, response_model=ListaCierres)

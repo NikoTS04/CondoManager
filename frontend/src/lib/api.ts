@@ -2286,9 +2286,9 @@ export function ejecutarCierreMensual(cid: string, periodo: string) {
   });
 }
 
-export async function descargarBalanceMensual(cid: string, periodo: string): Promise<void> {
+export async function descargarBalanceMensual(cid: string, periodo: string, publicado = false): Promise<void> {
   const response = await fetchProtegido(
-    `${rutaFinanzasJunta(cid)}/reportes/cierres/${encodeURIComponent(periodo)}/balance.pdf`,
+    `${rutaFinanzasJunta(cid)}/reportes/${publicado ? "publicados" : "cierres"}/${encodeURIComponent(periodo)}/balance.pdf`,
     { headers: getAuthHeaders() },
   );
   if (!response.ok) {
@@ -2302,4 +2302,31 @@ export async function descargarBalanceMensual(cid: string, periodo: string): Pro
   enlace.click();
   enlace.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export interface IndicadoresFinancieros {
+  periodo: string; moneda: string; generado_en: string; fecha_corte: string; fecha_deuda: string;
+  morosidad_porcentaje: string | null; deuda_vencida: string;
+  ingresos: string; egresos: string; flujo_neto: string; saldo_caja: string;
+  fondo_moras_disponible: string; fondo_reserva: string | null; fondo_reserva_motivo: string;
+}
+export interface ReporteMorosidad {
+  moneda: string; fecha_corte: string; generado_en: string; total_filas: number; hay_mas: boolean;
+  totales: { exigible: string; pagado: string; pendiente: string; vencido: string };
+  items: { cuota_id: string; departamento_id: string; unidad: string; periodo: string;
+    fecha_vencimiento: string; exigible: string; pagado: string; pendiente: string;
+    mora_emitida: string; mora_pendiente: string; capital_pendiente: string; antiguedad: string; estado: string }[];
+}
+export interface BalancePublicado { periodo: string; publicado_en: string }
+export function consultarIndicadores(cid: string, periodo: string, signal?: AbortSignal) {
+  return recursoRequest<IndicadoresFinancieros>(`${rutaFinanzasJunta(cid)}/reportes/indicadores?${new URLSearchParams({ periodo })}`, { signal, cache: "no-store" });
+}
+export function consultarMorosidad(cid: string, filtros: Record<string, string>, signal?: AbortSignal) {
+  return recursoRequest<ReporteMorosidad>(`${rutaFinanzasJunta(cid)}/reportes/morosidad?${new URLSearchParams(filtros)}`, { signal, cache: "no-store" });
+}
+export function publicarBalance(cid: string, periodo: string) {
+  return recursoRequest<BalancePublicado>(`${rutaFinanzasJunta(cid)}/reportes/cierres/${encodeURIComponent(periodo)}/publicar`, { method: "POST" });
+}
+export function listarBalancesPublicados(cid: string, offset: number, signal?: AbortSignal) {
+  return recursoRequest<{ items: BalancePublicado[]; hay_mas: boolean }>(`${rutaFinanzasJunta(cid)}/reportes/publicados?offset=${offset}`, { signal, cache: "no-store" });
 }

@@ -1,6 +1,6 @@
 """Contratos Pydantic del cierre mensual y el balance PDF."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -49,4 +49,57 @@ class CierreMensualDetalle(CierreMensualResumen):
 
 class ListaCierres(BaseModel):
     items: list[CierreMensualResumen]
+    hay_mas: bool
+
+
+class FilaMorosidad(BaseModel):
+    cuota_id: UUID
+    departamento_id: UUID
+    unidad: str
+    periodo: Periodo
+    fecha_vencimiento: date
+    exigible: str
+    pagado: str
+    pendiente: str
+    mora_emitida: str
+    mora_pendiente: str
+    capital_pendiente: str
+    antiguedad: str
+    estado: Literal["AL_DIA", "DEUDOR", "EN_MORA"]
+
+
+class ReporteMorosidad(BaseModel):
+    moneda: Moneda
+    fecha_corte: date
+    generado_en: datetime
+    total_filas: int
+    totales: dict[str, str]
+    items: list[FilaMorosidad]
+    hay_mas: bool
+
+
+class Indicadores(BaseModel):
+    periodo: Periodo
+    moneda: Moneda
+    generado_en: datetime
+    fecha_corte: date
+    fecha_deuda: date
+    morosidad_porcentaje: str | None
+    deuda_vencida: str
+    ingresos: str
+    egresos: str
+    flujo_neto: str
+    saldo_caja: str
+    fondo_moras_disponible: str
+    fondo_reserva: str | None
+    fondo_reserva_motivo: str
+
+
+class BalancePublicado(BaseModel):
+    periodo: Periodo
+    publicado_en: datetime
+
+
+class ListaPublicados(BaseModel):
+    items: list[BalancePublicado]
     hay_mas: bool

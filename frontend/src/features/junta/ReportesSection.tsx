@@ -7,11 +7,14 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Field";
 import { ConfirmDialog } from "@/components/ui/Dialog";
+import { ConsultaFinanciera } from "./ConsultaFinanciera";
+import { BalancesPublicados } from "@/features/residente/BalancesPublicados";
 import {
   consultarCierreMensual,
   descargarBalanceMensual,
   ejecutarCierreMensual,
   listarCierresMensuales,
+  publicarBalance,
   type CierreMensualDetalle,
   type CierreMensualResumen,
 } from "@/lib/api";
@@ -44,6 +47,7 @@ export function ReportesSection({ cid, soloLectura }: { cid: string; soloLectura
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [periodoConfirmacion, setPeriodoConfirmacion] = useState<string | null>(null);
+  const [publicacion, setPublicacion] = useState<string | null>(null);
   const accionEnCurso = useRef(false);
   const solicitudDetalle = useRef(0);
   const descargaEnCurso = useRef(false);
@@ -126,6 +130,7 @@ export function ReportesSection({ cid, soloLectura }: { cid: string; soloLectura
   }
 
   return <div className="space-y-5" aria-busy={cargando || ocupado}>
+    <ConsultaFinanciera cid={cid} />
     {error && <Alert tone="danger" onDismiss={() => setError(null)}>{error}</Alert>}
     {mensaje && <Alert tone={detalle?.estado === "CERRADO" ? "success" : "warning"} onDismiss={() => setMensaje(null)}>{mensaje}</Alert>}
 
@@ -166,6 +171,7 @@ export function ReportesSection({ cid, soloLectura }: { cid: string; soloLectura
                   {cierre.estado === "CERRADO" && (
                     <Button variant="secondary" onClick={() => void descargar(cierre.periodo)}>Balance PDF</Button>
                   )}
+                  {cierre.estado === "CERRADO" && !soloLectura && <Button disabled={ocupado} onClick={() => setPublicacion(cierre.periodo)}>Publicar resumen</Button>}
                 </span>
               </li>)}
             </ul>}
@@ -248,6 +254,20 @@ export function ReportesSection({ cid, soloLectura }: { cid: string; soloLectura
     >
       Si no hay diferencias, el periodo quedará cerrado y no podrá recalcularse ni reabrirse.
       Si está en revisión, se reemplazará su borrador.
+    </ConfirmDialog>
+    <BalancesPublicados cid={cid} revision={revision} />
+    <ConfirmDialog open={publicacion !== null} title="Publicar balance a propietarios"
+      confirmLabel="Publicar resumen" loading={ocupado}
+      onCancel={() => { if (!ocupado) setPublicacion(null); }}
+      onConfirm={() => {
+        if (!publicacion || accionEnCurso.current) return;
+        accionEnCurso.current = true; setOcupado(true); setError(null);
+        publicarBalance(cid, publicacion).then(() => {
+          setMensaje("Balance agregado publicado para propietarios."); setRevision((r) => r + 1);
+        }).catch((e: unknown) => setError(e instanceof Error ? e.message : "No se pudo publicar."))
+          .finally(() => { accionEnCurso.current = false; setOcupado(false); setPublicacion(null); });
+      }}>
+      Se publicará el resumen de {publicacion}, sin detalle de deudas por unidad ni referencias bancarias.
     </ConfirmDialog>
   </div>;
 }

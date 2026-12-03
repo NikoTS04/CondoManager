@@ -585,6 +585,12 @@ sus aplicaciones permanecen en sus tablas 0020 y no se mezclan con caja operativ
 
 # Extensión 0041 — cierre mensual y balance (REP-03/REP-04)
 
+Extensión 0042: `publicaciones_balance` tiene `cierre_id UUID PK/FK RESTRICT`
+a cierres_mensuales, `publicado_por UUID FK RESTRICT` a usuarios y
+`publicado_en TIMESTAMPTZ NOT NULL`. No altera los snapshots. RLS habilitado,
+acceso mediante API autorizada; publicación única e idempotente por cierre.
+Sin importes nuevos. Downgrade rechaza eliminar publicaciones existentes.
+
 `cierres_mensuales` guarda un único snapshot por condominio y periodo. Los
 importes se persisten como `NUMERIC(12,2)` y dentro de JSONB como cadenas
 decimales; nunca `float`.
