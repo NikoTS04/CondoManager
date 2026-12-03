@@ -45,6 +45,7 @@ export interface PresupuestoAprobado {
 type EstadoVista = "SIN_REGISTRAR" | "BORRADOR" | "APROBADO";
 
 interface PresupuestoMensualProps {
+  periodoInicial?: string;
   condominioId: string | null;
   nombreCondominio: string | null;
   puedeEditar: boolean;
@@ -72,13 +73,14 @@ function comoPresupuestoAprobado(presupuesto: PresupuestoPersistido): Presupuest
 }
 
 export function PresupuestoMensual({
+  periodoInicial: periodoSugerido,
   condominioId,
   nombreCondominio,
   puedeEditar,
   onCambioAprobado,
   onCambioPeriodo,
 }: PresupuestoMensualProps) {
-  const periodoInicial = periodoActual();
+  const periodoInicial = periodoSugerido ?? periodoActual();
   const [presupuestoId, setPresupuestoId] = useState<string | null>(null);
   const [items, setItems] = useState<ItemPresupuesto[] | null>(null);
   const [version, setVersion] = useState(1);

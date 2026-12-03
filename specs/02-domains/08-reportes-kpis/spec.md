@@ -170,6 +170,28 @@ de `EN_REVISION` actualiza el borrador sin duplicar filas.
 
 ## 8. Consulta financiera y publicación (REP-01/02/05)
 
+### Dashboard de Junta (REQ-14)
+
+Resumen es la entrada del dashboard: selector mensual (mes actual Lima por
+defecto), última actualización, ingresos/egresos/flujo y caja al corte del
+periodo; deuda, morosidad y reserva declarada actuales con su fecha explícita.
+Reportes conserva el detalle y las operaciones. No se duplican cálculos.
+
+`GET /condominios/{cid}/reportes/resumen?periodo=YYYY-MM` reutiliza indicadores
+en la misma transacción REPEATABLE READ y añade:
+- Comprobantes EN_REVISION y OBSERVADO de todo el condominio, sin límite de página.
+- Unidades activas/inactivas y activas con deuda vencida actual (fecha de emisión
+  <= hoy, vencimiento < hoy, saldo positivo; se cuenta cada unidad una sola vez).
+- Presupuesto del periodo seleccionado (estado, monto, moneda), nulo si no existe;
+  emisión registrada en lote y número de cuotas; no depende de visitar Presupuesto.
+- Último cierre por periodo, estado y fecha de publicación (nula si no publicado).
+  Se verifica su hash antes de presentarlo.
+
+Junta/Superadmin/Auditor leen; residentes y contexto ajeno reciben 403.
+Respuestas privadas sin caché, consultas sin mutaciones. Error o ausencia no se
+presentan como ceros simulados. Filtros futuros o inválidos: 422.
+Resumen carga independientemente de la bandeja paginada de conciliación.
+
 - `GET /condominios/{cid}/reportes/morosidad`: Junta/Auditor; filtros opcionales
   periodo de emisión, edificio y estado `TODOS`/`AL_DIA`/`DEUDOR`/`EN_MORA`.
   Una fila por cuota, saldo actual (no reconstrucción histórica), fecha Lima,

@@ -9,13 +9,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.errors import APIError
 from src.modules.condominios.models import Condominio, Departamento, Edificio
 from src.modules.cuotas.models import CuotaMantenimiento as Cuota
+from src.modules.cuotas.models import LoteCuotas
+from src.modules.cuotas.presupuestos.models import PresupuestoMensual
 from src.modules.egresos.models import CuentaCaja, MovimientoCaja
 from src.modules.pagos.calculo_diario import es_diaria
 from src.modules.pagos.fondos_models import MovimientoFondoMoras
 from src.modules.pagos.models import ComprobantePago
 from src.modules.pagos.models_mora import MovimientoImputacionDiaria
+from src.modules.reportes.models import CierreMensual, PublicacionBalance
 from src.modules.reportes.reserva import saldo_al_corte
-from src.modules.reportes.service import _autorizar, _validar_periodo
+from src.modules.reportes.service import _autorizar, _validar_periodo, _verificar_hash
 from src.modules.reportes.snapshot import _antiguedad, rango_periodo
 from src.shared.decimal_types import Decimal, redondear_moneda
 from src.shared.fechas import fecha_lima
@@ -233,4 +236,83 @@ async def indicadores(db, actor, cid, periodo):
         "fondo_moras_disponible": f"{fondo:.2f}",
         "fondo_reserva": await saldo_al_corte(db, cid, hoy, condominio.moneda),
         "fondo_reserva_motivo": "Registro manual demostrativo, sin conciliación bancaria; configura su apertura si aún no tiene saldo.",
+    }
+
+
+async def resumen(db, actor, cid, periodo):
+    kpis = await indicadores(db, actor, cid, periodo)
+    hoy = fecha_lima()
+    pendientes, observados = (
+        await db.execute(
+            select(
+                func.count().filter(ComprobantePago.estado == "EN_REVISION"),
+                func.count().filter(ComprobantePago.estado == "OBSERVADO"),
+            )
+            .join(Departamento, ComprobantePago.departamento_id == Departamento.id)
+            .join(Edificio, Departamento.edificio_id == Edificio.id)
+            .where(Edificio.condominio_id == cid)
+        )
+    ).one()
+    tiene_deuda = (
+        select(Cuota.id)
+        .where(
+            Cuota.departamento_id == Departamento.id,
+            Cuota.fecha_emision <= hoy,
+            Cuota.fecha_vencimiento < hoy,
+            Cuota.monto_total_exigible > Cuota.monto_pagado,
+        )
+        .exists()
+    )
+    activas, inactivas, deudoras = (
+        await db.execute(
+            select(
+                func.count().filter(Departamento.activo.is_(True)),
+                func.count().filter(Departamento.activo.is_(False)),
+                func.count().filter(and_(Departamento.activo.is_(True), tiene_deuda)),
+            )
+            .join(Edificio, Departamento.edificio_id == Edificio.id)
+            .where(Edificio.condominio_id == cid)
+        )
+    ).one()
+    presupuesto = await db.scalar(
+        select(PresupuestoMensual).where(
+            PresupuestoMensual.condominio_id == cid, PresupuestoMensual.periodo == periodo
+        )
+    )
+    lote = await db.scalar(
+        select(LoteCuotas).where(LoteCuotas.condominio_id == cid, LoteCuotas.periodo == periodo)
+    )
+    ultimo = (
+        await db.execute(
+            select(CierreMensual, PublicacionBalance.publicado_en)
+            .outerjoin(PublicacionBalance, PublicacionBalance.cierre_id == CierreMensual.id)
+            .where(CierreMensual.condominio_id == cid)
+            .order_by(CierreMensual.periodo.desc())
+            .limit(1)
+        )
+    ).one_or_none()
+    if ultimo:
+        _verificar_hash(ultimo[0])
+    return {
+        "indicadores": kpis,
+        "comprobantes_pendientes": pendientes,
+        "comprobantes_observados": observados,
+        "unidades_activas": activas,
+        "unidades_inactivas": inactivas,
+        "unidades_deudoras": deudoras,
+        "presupuesto": {
+            "estado": presupuesto.estado,
+            "monto_total": f"{presupuesto.monto_total:.2f}",
+            "moneda": presupuesto.moneda,
+        }
+        if presupuesto
+        else None,
+        "cuotas_emitidas": lote.total_cuotas_emitidas if lote else 0,
+        "ultimo_cierre": {
+            "periodo": ultimo[0].periodo,
+            "estado": ultimo[0].estado,
+            "publicado_en": ultimo[1],
+        }
+        if ultimo
+        else None,
     }

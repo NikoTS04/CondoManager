@@ -113,5 +113,5 @@ módulos existentes. El estado vigente se conserva en
 | **REQ-11** | Categorización de egresos y facturas | `02-domains/06-egresos-proveedores/spec.md` | `POST /api/v1/egresos` | `test_egresos.py` | `src/modules/egresos/` | **Tesorería** |
 | **REQ-12** | Alertas de vencimiento de contratos (30/60 días)| `02-domains/06-egresos-proveedores/spec.md` | Cron Diario `0 1 * * *` | `test_contratos.py` | `src/modules/egresos/` | **Tesorería** |
 | **REQ-13** | Mesa de ayuda y tickets de infraestructura | `02-domains/07-tickets-incidencias/spec.md` | `POST /api/v1/tickets` | `test_tickets.py` | `src/modules/tickets/` | **Mantenimiento** |
-| **REQ-14** | Dashboard de KPIs y balances mensuales en PDF | `02-domains/08-reportes-kpis/spec.md` | `GET /api/v1/reportes/balance` | `test_reportes.py` | `src/modules/reportes/` | **Junta Directiva** |
+| **REQ-14** | Dashboard de KPIs y balances mensuales en PDF | `02-domains/08-reportes-kpis/spec.md` | `GET /api/v1/condominios/{cid}/reportes/resumen`; `GET .../cierres/{periodo}/balance.pdf` | `test_dashboard_resumen_db.py`, `test_reportes.py`, `frontend/e2e/dashboard_resumen.py` | `src/modules/reportes/` | **Junta Directiva** |
 | **REQ-15** | Bitácora inmutable de auditoría (7 campos) | `01-architecture/audit-and-traceability.md` | Middleware / Core Hook | `test_audit.py` | `src/core/audit.py` | **Arquitectura Core** |

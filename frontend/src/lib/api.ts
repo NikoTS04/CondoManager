@@ -2306,10 +2306,22 @@ export async function descargarBalanceMensual(cid: string, periodo: string, publ
 }
 
 export interface IndicadoresFinancieros {
-  periodo: string; moneda: string; generado_en: string; fecha_corte: string; fecha_deuda: string;
+  periodo: string; moneda: "PEN" | "USD"; generado_en: string; fecha_corte: string; fecha_deuda: string;
   morosidad_porcentaje: string | null; deuda_vencida: string;
   ingresos: string; egresos: string; flujo_neto: string; saldo_caja: string;
   fondo_moras_disponible: string; fondo_reserva: string | null; fondo_reserva_motivo: string;
+}
+
+export interface DashboardResumen {
+  indicadores: IndicadoresFinancieros;
+  comprobantes_pendientes: number; comprobantes_observados: number;
+  unidades_activas: number; unidades_inactivas: number; unidades_deudoras: number;
+  presupuesto: { estado: "BORRADOR" | "APROBADO"; monto_total: string; moneda: "PEN" | "USD" } | null;
+  cuotas_emitidas: number;
+  ultimo_cierre: { periodo: string; estado: "EN_REVISION" | "CERRADO"; publicado_en: string | null } | null;
+}
+export function consultarDashboard(cid: string, periodo: string, signal?: AbortSignal) {
+  return recursoRequest<DashboardResumen>(`${rutaFinanzasJunta(cid)}/reportes/resumen?${new URLSearchParams({ periodo })}`, { signal, cache: "no-store" });
 }
 
 export interface MovimientoReserva {

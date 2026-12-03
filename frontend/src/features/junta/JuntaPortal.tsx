@@ -337,6 +337,7 @@ export default function JuntaPortal() {
 
   const seccionTitulo = navActual?.label ?? "Resumen";
   const cargaIndependiente =
+    section === "resumen" ||
     section === "incidencias" ||
     section === "excepciones" ||
     section === "proveedores" || section === "egresos" || section === "reportes";
@@ -407,13 +408,14 @@ export default function JuntaPortal() {
               inicial={recibo.data} onClose={() => setRecibo(null)} />
           )}
 
-          {section === "resumen" && !loadError && condominioActivoId && (
+          {section === "resumen" && condominioActivoId && (
             <ResumenSection
-              loading={loading}
-              departamentos={departamentosRegistrados}
-              comprobantesPendientes={pendientes.length}
-              presupuesto={presupuesto}
-              onNavigate={navegar}
+              key={condominioActivoId}
+              cid={condominioActivoId}
+              onNavigate={(destino, periodo) => {
+                if (periodo) setPeriodoCuotas(periodo);
+                navegar(destino);
+              }}
             />
           )}
           {section === "configuracion" && isSuperAdmin && (
@@ -448,6 +450,7 @@ export default function JuntaPortal() {
                 cuotasEmitidas={cuotasEmitidas}
               />
               <PresupuestoMensual
+                periodoInicial={periodoCuotas}
                 key={condominioActivoId ?? "sin-condominio"}
                 condominioId={condominioActivoId}
                 nombreCondominio={nombreCondominio}

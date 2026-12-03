@@ -771,6 +771,11 @@ La respuesta de creación es `Reserva`: `id`, `condominio_id`, `area_id`, `area_
 
 ### REP-03 / REP-04 — Cierre mensual y balance PDF
 
+REQ-14: `GET /condominios/{cid}/reportes/resumen?periodo=YYYY-MM`: lectura
+Junta/Auditor, retorna indicadores y contadores globales, presupuesto del periodo,
+emisión y último cierre/publicación. 401/403/404/409/422 según contexto,
+integridad y periodo. Dinero string; sin caché ni modificaciones.
+
 0043: fondo manual de reserva, contrato DOM-08 §9. GET paginado y POST en
 `/condominios/{cid}/reportes/fondo-reserva`, POST `/{id}/reversos`.
 Roles Junta escritura/Auditor lectura. 200 resultado; 403 contexto/rol;
