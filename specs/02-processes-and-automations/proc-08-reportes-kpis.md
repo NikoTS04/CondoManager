@@ -93,6 +93,11 @@ en `auditoria_logs` con los siete campos obligatorios y el hash encadenado.
 
 ## 6. REP-01/02/05
 
+REQ-14: la pantalla Resumen integra el dashboard definido en DOM-08 §8:
+indicadores existentes y agregados globales de gestión, con lectura consistente.
+Incluye selector mensual, fechas y accesos a conciliación, presupuesto, emisión,
+cobranza y reportes. No se confunden flujos históricos con saldos actuales.
+
 Extensión 0043: el fondo de reserva pasa de «sin datos» a registro manual
 demostrativo, conforme DOM-08 §9. Apertura/aportes/usos/reversos no afectan caja.
 Sin sustento ni doble aprobación; sí permisos, auditoría y control de saldo.

@@ -14,6 +14,7 @@ from src.modules.reportes import consultas, publicaciones, reserva
 from src.modules.reportes.schemas import (
     BalancePublicado,
     CierreMensualDetalle,
+    DashboardResumen,
     EjecutarCierreRequest,
     Indicadores,
     ListaCierres,
@@ -29,6 +30,18 @@ SessionCierre = Annotated[AsyncSession, Depends(get_db_session, use_cache=False)
 UsuarioActual = Annotated[dict, Depends(get_current_user)]
 RUTA_CIERRES = "/condominios/{condominio_id}/reportes/cierres"
 RUTA_REPORTES = "/condominios/{condominio_id}/reportes"
+
+
+@router.get(RUTA_REPORTES + "/resumen", response_model=DashboardResumen)
+async def consultar_resumen(
+    condominio_id: UUID,
+    periodo: str,
+    actor: UsuarioActual,
+    session: SessionCierre,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await consultas.resumen(session, actor, condominio_id, periodo)
 
 
 @router.get(RUTA_REPORTES + "/fondo-reserva", response_model=reserva.FondoDTO)

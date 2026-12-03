@@ -1,0 +1,50 @@
+paths:
+  /condominios/{condominio_id}/reportes/resumen:
+    parameters:
+      - {name: condominio_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Reportes]
+      operationId: consultarDashboardResumen
+      parameters:
+        - {name: periodo, in: query, required: true, schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}}
+      responses:
+        '200':
+          description: Indicadores y situación global del condominio.
+          content:
+            application/json:
+              schema: {$ref: '#/schemas/Resumen'}
+        '401': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '404': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '409': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '422': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+schemas:
+  Resumen:
+    type: object
+    required: [indicadores, comprobantes_pendientes, comprobantes_observados, unidades_activas, unidades_inactivas, unidades_deudoras, presupuesto, cuotas_emitidas, ultimo_cierre]
+    properties:
+      indicadores: {$ref: './consultas-reportes.schemas.yaml#/schemas/Indicadores'}
+      comprobantes_pendientes: {type: integer, minimum: 0}
+      comprobantes_observados: {type: integer, minimum: 0}
+      unidades_activas: {type: integer, minimum: 0}
+      unidades_inactivas: {type: integer, minimum: 0}
+      unidades_deudoras: {type: integer, minimum: 0}
+      presupuesto:
+        anyOf:
+          - type: 'null'
+          - type: object
+            required: [estado, monto_total, moneda]
+            properties:
+              estado: {enum: [BORRADOR, APROBADO]}
+              monto_total: {type: string}
+              moneda: {enum: [PEN, USD]}
+      cuotas_emitidas: {type: integer, minimum: 0}
+      ultimo_cierre:
+        anyOf:
+          - type: 'null'
+          - type: object
+            required: [periodo, estado, publicado_en]
+            properties:
+              periodo: {type: string}
+              estado: {enum: [EN_REVISION, CERRADO]}
+              publicado_en: {anyOf: [{type: string, format: date-time}, {type: 'null'}]}

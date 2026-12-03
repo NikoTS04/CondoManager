@@ -103,3 +103,27 @@ class BalancePublicado(BaseModel):
 class ListaPublicados(BaseModel):
     items: list[BalancePublicado]
     hay_mas: bool
+
+
+class PresupuestoResumen(BaseModel):
+    estado: Literal["BORRADOR", "APROBADO"]
+    monto_total: str
+    moneda: Moneda
+
+
+class CierreResumen(BaseModel):
+    periodo: Periodo
+    estado: EstadoCierre
+    publicado_en: datetime | None
+
+
+class DashboardResumen(BaseModel):
+    indicadores: Indicadores
+    comprobantes_pendientes: int
+    comprobantes_observados: int
+    unidades_activas: int
+    unidades_inactivas: int
+    unidades_deudoras: int
+    presupuesto: PresupuestoResumen | None
+    cuotas_emitidas: int
+    ultimo_cierre: CierreResumen | None
