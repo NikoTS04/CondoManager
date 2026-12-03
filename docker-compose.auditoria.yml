@@ -1,0 +1,94 @@
+# Entorno aislado EXCLUSIVO para la mini auditoría (Ejercicio 4).
+# Uso obligatorio:
+#   docker compose -p condomanager-auditoria --env-file .env.auditoria.local -f docker-compose.auditoria.yml up -d --build
+#
+# Nunca reutiliza .env ni apunta a Supabase. Todos los datos viven en volúmenes locales de auditoría.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: condomanager-audit-postgres
+    environment:
+      POSTGRES_USER: audit_user
+      POSTGRES_DB: condomanager_audit
+      POSTGRES_PASSWORD: ${AUDIT_DB_PASSWORD:?Define AUDIT_DB_PASSWORD en .env.auditoria.local}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - audit_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U audit_user -d condomanager_audit"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    container_name: condomanager-audit-redis
+    ports:
+      - "127.0.0.1:6381:6379"
+    volumes:
+      - audit_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: condomanager-audit-backend
+    environment:
+      APP_ENV: development
+      DEBUG: "false"
+      DEMO_MODE: "false"
+      REDIS_REQUIRED: "true"
+      MAILJET_ENABLED: "false"
+      VOUCHER_STORAGE: local
+      VOUCHERS_DIR: /app/uploads/vouchers
+      CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
+      DATABASE_URL: postgresql+asyncpg://audit_user:${AUDIT_DB_PASSWORD:?Define AUDIT_DB_PASSWORD en .env.auditoria.local}@postgres:5432/condomanager_audit
+      DATABASE_URL_SYNC: postgresql://audit_user:${AUDIT_DB_PASSWORD:?Define AUDIT_DB_PASSWORD en .env.auditoria.local}@postgres:5432/condomanager_audit
+      REDIS_URL: redis://redis:6379/0
+      CONDOMINIO_PILOTO_ID: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+      JWT_SECRET: ${AUDIT_JWT_SECRET:?Define AUDIT_JWT_SECRET (>=32 caracteres) en .env.auditoria.local}
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: "60"
+      ACTIVACION_WEB_URL: http://localhost:3000/activar
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - audit_vouchers_data:/app/uploads/vouchers
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+        NEXT_PUBLIC_DEMO_MODE: "false"
+    container_name: condomanager-audit-frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+      NEXT_PUBLIC_DEMO_MODE: "false"
+      APP_URL: http://backend:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  audit_postgres_data:
+    driver: local
+  audit_redis_data:
+    driver: local
+  audit_vouchers_data:
+    driver: local
