@@ -3,7 +3,7 @@
 ## 1. Ficha del Proceso
 - **Identificador:** PROC-08
 - **Responsable del Módulo:** **Junta Directiva / Tesorería**
-- **Estado:** REP-01 a REP-05 implementados; reserva sin fuente contable se muestra sin datos
+- **Estado:** REP-01 a REP-05 y fondo manual demostrativo implementados
 - **Versión:** 3.0
 - **Módulos Vinculados:** PROC-01 (Cuotas), PROC-02 (Pagos), PROC-06 (Egresos)
 
@@ -27,8 +27,8 @@ el resumen autorizado para propietarios.
 
 REP-01 expone morosidad, recaudación monetaria y flujo. La puntualidad al día 10
 permanece como indicador objetivo, no se confunde con el total cobrado del mes.
-El fondo de reserva se muestra sin datos por decisión explícita del usuario:
-no existe su ledger; el fondo de moras se muestra separado. REP-02 expone deuda.
+El fondo de reserva usa el ledger manual declarado (0043), separado de moras.
+Hasta configurar su apertura no se inventa un saldo. REP-02 expone deuda.
 El cierre de REP-03 calcula solo los
 totales necesarios para el balance; no publica una tasa de morosidad ni un KPI de
 puntualidad.
@@ -92,6 +92,10 @@ en `auditoria_logs` con los siete campos obligatorios y el hash encadenado.
 - Reapertura de periodos cerrados.
 
 ## 6. REP-01/02/05
+
+Extensión 0043: el fondo de reserva pasa de «sin datos» a registro manual
+demostrativo, conforme DOM-08 §9. Apertura/aportes/usos/reversos no afectan caja.
+Sin sustento ni doble aprobación; sí permisos, auditoría y control de saldo.
 
 Las consultas administrativas son de solo lectura y muestran fecha de actualización,
 filtros y totales globales independientes de la página. Se aplican las fórmulas y

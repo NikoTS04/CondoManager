@@ -37,6 +37,10 @@ tags:
   - name: Reportes
     description: Cierre mensual inmutable y balance PDF de REP-03/REP-04.
 paths:
+  /condominios/{condominio_id}/reportes/fondo-reserva:
+    $ref: './reserva.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1reportes~1fondo-reserva'
+  /condominios/{condominio_id}/reportes/fondo-reserva/{movimiento_id}/reversos:
+    $ref: './reserva.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1reportes~1fondo-reserva~1%7Bmovimiento_id%7D~1reversos'
   /condominios/{condominio_id}/reportes/morosidad:
     $ref: './consultas-reportes.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1reportes~1morosidad'
   /condominios/{condominio_id}/reportes/indicadores:

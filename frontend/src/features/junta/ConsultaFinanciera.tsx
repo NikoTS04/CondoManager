@@ -8,7 +8,7 @@ import { Field, Input, Select } from "@/components/ui/Field";
 import { consultarIndicadores, consultarMorosidad, listarEdificios,
   type Edificio, type IndicadoresFinancieros, type ReporteMorosidad } from "@/lib/api";
 
-export function ConsultaFinanciera({ cid }: { cid: string }) {
+export function ConsultaFinanciera({ cid, revisionExterna = 0 }: { cid: string; revisionExterna?: number }) {
   const [periodo, setPeriodo] = useState(() => {
     const p = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit" }).formatToParts(new Date());
     return `${p.find((v) => v.type === "year")?.value}-${p.find((v) => v.type === "month")?.value}`;
@@ -40,7 +40,7 @@ export function ConsultaFinanciera({ cid }: { cid: string }) {
       .catch((e: unknown) => { if (!abort.signal.aborted) setError(e instanceof Error ? e.message : "No se pudo consultar."); })
       .finally(() => { if (!abort.signal.aborted) setCargando(false); });
     return () => abort.abort();
-  }, [cid, periodo, periodoDeuda, edificio, estado, offset, revision]);
+  }, [cid, periodo, periodoDeuda, edificio, estado, offset, revision, revisionExterna]);
   return <Card aria-busy={cargando}>
     <CardHeader title="Indicadores y cobranza" actions={<Button variant="secondary" disabled={cargando} onClick={() => setRevision((v) => v + 1)}>Actualizar</Button>} />
     <CardBody className="space-y-4">
@@ -58,9 +58,10 @@ export function ConsultaFinanciera({ cid }: { cid: string }) {
             ["Flujo neto", `${indicadores.moneda} ${indicadores.flujo_neto}`],
             ["Saldo de caja", `${indicadores.moneda} ${indicadores.saldo_caja}`],
             ["Fondo de moras disponible", `${indicadores.moneda} ${indicadores.fondo_moras_disponible}`],
+            ["Reserva manual demostrativa", indicadores.fondo_reserva === null ? "Sin configurar" : `${indicadores.moneda} ${indicadores.fondo_reserva}`],
           ].map(([label, valor]) => <div key={label}><dt className="text-sm text-muted">{label}</dt><dd className="font-semibold">{valor}</dd></div>)}
         </dl>
-        <p className="text-sm text-muted">Fondo de reserva: no disponible. {indicadores.fondo_reserva_motivo}</p>
+        <p className="text-sm text-muted">{indicadores.fondo_reserva_motivo}</p>
       </>}
       <h3 className="font-semibold">Morosidad y cuentas por cobrar</h3>
       <div className="grid gap-3 sm:grid-cols-3">

@@ -121,6 +121,11 @@ def generar_balance_pdf(
             ["Flujo de caja neto", f"{simbolo} {resumen['flujo_neto']}"],
             ["Saldo de caja al corte", f"{simbolo} {resumen['saldo_caja']}"],
             ["Cuentas por cobrar", f"{simbolo} {resumen['cuentas_por_cobrar']}"],
+            *(
+                [["Reserva manual demostrativa", f"{simbolo} {resumen['fondo_reserva']}"]]
+                if resumen.get("fondo_reserva") is not None
+                else []
+            ),
         ],
         [10 * cm, 7 * cm],
     )

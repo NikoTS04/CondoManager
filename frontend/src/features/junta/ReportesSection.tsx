@@ -8,6 +8,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Field";
 import { ConfirmDialog } from "@/components/ui/Dialog";
 import { ConsultaFinanciera } from "./ConsultaFinanciera";
+import { FondoReservaSection } from "./FondoReservaSection";
 import { BalancesPublicados } from "@/features/residente/BalancesPublicados";
 import {
   consultarCierreMensual,
@@ -46,6 +47,7 @@ export function ReportesSection({ cid, soloLectura }: { cid: string; soloLectura
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const [revisionReserva, setRevisionReserva] = useState(0);
   const [periodoConfirmacion, setPeriodoConfirmacion] = useState<string | null>(null);
   const [publicacion, setPublicacion] = useState<string | null>(null);
   const accionEnCurso = useRef(false);
@@ -130,7 +132,8 @@ export function ReportesSection({ cid, soloLectura }: { cid: string; soloLectura
   }
 
   return <div className="space-y-5" aria-busy={cargando || ocupado}>
-    <ConsultaFinanciera cid={cid} />
+    <FondoReservaSection cid={cid} soloLectura={soloLectura} onCambio={() => setRevisionReserva((v) => v + 1)} />
+    <ConsultaFinanciera cid={cid} revisionExterna={revisionReserva} />
     {error && <Alert tone="danger" onDismiss={() => setError(null)}>{error}</Alert>}
     {mensaje && <Alert tone={detalle?.estado === "CERRADO" ? "success" : "warning"} onDismiss={() => setMensaje(null)}>{mensaje}</Alert>}
 
@@ -208,6 +211,12 @@ export function ReportesSection({ cid, soloLectura }: { cid: string; soloLectura
             <dd className="text-lg font-semibold">{dinero(detalle.moneda, valor)}</dd>
           </div>)}
         </dl>
+
+        {detalle.contenido.resumen.fondo_reserva !== undefined && <p className="text-sm">
+          Reserva manual demostrativa al corte: {detalle.contenido.resumen.fondo_reserva === null
+            ? "Sin configurar en esa fecha"
+            : dinero(detalle.moneda, detalle.contenido.resumen.fondo_reserva)}
+        </p>}
 
         <section>
           <h3 className="font-semibold">Recaudación</h3>

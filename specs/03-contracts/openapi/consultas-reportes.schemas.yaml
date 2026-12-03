@@ -49,7 +49,7 @@ schemas:
       flujo_neto: {$ref: '#/schemas/Dinero'}
       saldo_caja: {$ref: '#/schemas/Dinero'}
       fondo_moras_disponible: {$ref: '#/schemas/Dinero'}
-      fondo_reserva: {type: 'null'}
+      fondo_reserva: {anyOf: [{$ref: '#/schemas/Dinero'}, {type: 'null'}]}
       fondo_reserva_motivo: {type: string}
   Publicacion:
     type: object

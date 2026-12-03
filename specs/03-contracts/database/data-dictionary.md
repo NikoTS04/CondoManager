@@ -585,6 +585,15 @@ sus aplicaciones permanecen en sus tablas 0020 y no se mezclan con caja operativ
 
 # Extensión 0041 — cierre mensual y balance (REP-03/REP-04)
 
+0043 `movimientos_reserva`: id UUID PK, condominio_id UUID FK RESTRICT,
+moneda PEN/USD, tipo APERTURA/APORTE/USO/REVERSO, importe NUMERIC(12,2) firmado,
+fecha DATE, descripcion VARCHAR(500), actor_id UUID FK usuarios RESTRICT,
+clave UUID, hash_solicitud CHAR(64), original_id UUID FK propia nullable,
+creado_en TIMESTAMPTZ. UNIQUE(condominio_id,clave), UNIQUE(original_id);
+índice único parcial de APERTURA por condominio; FK compuesta de origen
+garantiza el mismo condominio. Checks de signo/tipo/hash. RLS habilitado;
+trigger append-only UPDATE/DELETE. Downgrade bloqueado si hay movimientos.
+
 Extensión 0042: `publicaciones_balance` tiene `cierre_id UUID PK/FK RESTRICT`
 a cierres_mensuales, `publicado_por UUID FK RESTRICT` a usuarios y
 `publicado_en TIMESTAMPTZ NOT NULL`. No altera los snapshots. RLS habilitado,
