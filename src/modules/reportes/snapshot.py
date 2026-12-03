@@ -27,6 +27,7 @@ from src.modules.pagos.models_mora import (
     MovimientoImputacionDiaria,
 )
 from src.modules.proveedores.models import Proveedor
+from src.modules.reportes.reserva import saldo_al_corte
 from src.shared.decimal_types import Decimal
 
 CERO = Decimal("0.00")
@@ -454,6 +455,7 @@ async def construir_snapshot(
             "flujo_neto": _dinero(total_ingresos - total_egresos),
             "saldo_caja": _dinero(total_caja),
             "cuentas_por_cobrar": _dinero(total_cobrar),
+            "fondo_reserva": await saldo_al_corte(session, cid, fin, moneda),
         },
         "recaudacion": {
             "emitido": _dinero(emitido_periodo),

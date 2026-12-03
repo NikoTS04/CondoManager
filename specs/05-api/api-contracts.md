@@ -771,6 +771,12 @@ La respuesta de creación es `Reserva`: `id`, `condominio_id`, `area_id`, `area_
 
 ### REP-03 / REP-04 — Cierre mensual y balance PDF
 
+0043: fondo manual de reserva, contrato DOM-08 §9. GET paginado y POST en
+`/condominios/{cid}/reportes/fondo-reserva`, POST `/{id}/reversos`.
+Roles Junta escritura/Auditor lectura. 200 resultado; 403 contexto/rol;
+404 origen inexistente; 409 apertura/estado/idempotencia/saldo; 422 datos/fecha.
+KPI `fondo_reserva` admite string decimal o null mientras no exista apertura.
+
 Extensión REP-01/02/05: ver DOM-08 §8. Nuevas rutas de morosidad e indicadores
 administrativos, publicación explícita y listado/PDF publicado para propietarios.
 `403` para roles o condominios ajenos, `404` no publicado/no encontrado, `409`

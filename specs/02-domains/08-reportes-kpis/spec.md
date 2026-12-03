@@ -186,10 +186,8 @@ de `EN_REVISION` actualiza el borrador sin duplicar filas.
   egresos netos y caja desde el ledger de la misma moneda. Flujo = ingresos menos
   egresos. Cero denominador devuelve porcentaje nulo. Periodo actual o pasado,
   fecha de actualización explícita. Fondo de moras disponible desde su ledger;
-  fondo de reserva nulo con explicación: no existe ledger de reserva y no se
-  inventa ni se confunde con moras. No se suman monedas distintas.
-  El usuario aprobó mostrar «sin datos» para el fondo de reserva, sin añadir
-  una contabilidad nueva en esta entrega.
+  fondo de reserva manual según §9 (nulo hasta configurarlo).
+  No se confunde con moras ni se suman monedas distintas.
 - `POST /condominios/{cid}/reportes/cierres/{periodo}/publicar`: Junta escritura,
   solo CERRADO íntegro. Publicación idempotente, única por cierre, auditada en la
   misma transacción; no cambia el snapshot inmutable.
@@ -204,3 +202,30 @@ de `EN_REVISION` actualiza el borrador sin duplicar filas.
 - Dinero Decimal/string; porcentajes string con dos decimales. Consultas sin
   efectos sobre saldos y respuestas privadas sin caché. Publicar registra los
   siete campos y actor; el auditor no publica. Inquilinos no acceden al balance.
+
+## 9. Fondo de reserva demostrativo (0043)
+
+Registro independiente de caja y fondo de moras. Sin adjuntos ni aprobaciones.
+Junta/Superadmin configura una única APERTURA con fecha y monto >= 0, y registra
+APORTE/USO con monto > 0, fecha y descripción breve obligatoria. Auditor solo lee;
+residentes solo ven el agregado en balances publicados, no el historial.
+No hay saldo cero implícito: sin apertura la consulta devuelve configurado=false.
+
+- `GET /condominios/{cid}/reportes/fondo-reserva`: saldo actual, moneda, fecha
+  inicial, historial paginado (`offset`, `limit` 1–100), hay_mas.
+- `POST` misma ruta: `{tipo: APERTURA|APORTE|USO, monto: string decimal,
+  fecha: YYYY-MM-DD, descripcion, clave: UUID}`. Resultado 200 con movimiento.
+- `POST .../fondo-reserva/{id}/reversos`: `{fecha, descripcion, clave}`.
+  Revierte una sola vez el importe completo del movimiento original, sin borrar.
+  No se revierten reversos. Corregir apertura no permite crear otra apertura.
+- Clave idempotente por condominio: misma entrada devuelve el mismo movimiento;
+  reutilizarla con otro contenido es 409. Importes NUMERIC(12,2), sin float.
+- No se permiten fechas futuras ni anteriores a apertura; el reverso no antecede
+  al original. No se permite saldo negativo al final de ninguna fecha del historial,
+  incluso con movimientos retroactivos. Los movimientos de un día se netean juntos.
+- API y trigger PostgreSQL impiden editar/borrar movimientos. Toda escritura
+  registra los siete campos de auditoría en la misma transacción y se serializa
+  con cierres/publicaciones. No modifica ingresos, egresos ni saldo de caja.
+- KPI muestra saldo actual declarado. Nuevos cierres incorporan saldo al corte
+  (nulo si la apertura es posterior al corte). PDF administrativo/público muestra
+  solo agregado etiquetado demostrativo. Cierres existentes permanecen intactos.

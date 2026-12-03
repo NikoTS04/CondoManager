@@ -77,6 +77,7 @@ REVISIONES_API = (
     "20261210_0040_finalidad_administrativa",
     "20261211_0041_cierres_mensuales",
     "20261212_0042_publicaciones_balance",
+    "20261213_0043_fondo_reserva",
 )
 
 _ROOT = Path(__file__).resolve().parents[2]

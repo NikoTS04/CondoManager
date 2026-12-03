@@ -14,6 +14,7 @@ from src.modules.pagos.calculo_diario import es_diaria
 from src.modules.pagos.fondos_models import MovimientoFondoMoras
 from src.modules.pagos.models import ComprobantePago
 from src.modules.pagos.models_mora import MovimientoImputacionDiaria
+from src.modules.reportes.reserva import saldo_al_corte
 from src.modules.reportes.service import _autorizar, _validar_periodo
 from src.modules.reportes.snapshot import _antiguedad, rango_periodo
 from src.shared.decimal_types import Decimal, redondear_moneda
@@ -230,6 +231,6 @@ async def indicadores(db, actor, cid, periodo):
         "flujo_neto": f"{ingresos - egresos:.2f}",
         "saldo_caja": f"{caja:.2f}",
         "fondo_moras_disponible": f"{fondo:.2f}",
-        "fondo_reserva": None,
-        "fondo_reserva_motivo": "No existe un ledger de fondo de reserva; el fondo de moras es independiente.",
+        "fondo_reserva": await saldo_al_corte(db, cid, hoy, condominio.moneda),
+        "fondo_reserva_motivo": "Registro manual demostrativo, sin conciliación bancaria; configura su apertura si aún no tiene saldo.",
     }

@@ -1,15 +1,71 @@
 """Persistencia del cierre mensual inmutable de REP-03/REP-04."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Numeric,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.database import Base
 from src.shared.decimal_types import Decimal
+
+
+class MovimientoReserva(Base):
+    __tablename__ = "movimientos_reserva"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    condominio_id: Mapped[UUID] = mapped_column(ForeignKey("condominios.id", ondelete="RESTRICT"))
+    moneda: Mapped[str] = mapped_column(String(3))
+    tipo: Mapped[str] = mapped_column(String(12))
+    importe: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    fecha: Mapped[date] = mapped_column(Date)
+    descripcion: Mapped[str] = mapped_column(String(500))
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey("usuarios.id", ondelete="RESTRICT"))
+    clave: Mapped[UUID] = mapped_column()
+    hash_solicitud: Mapped[str] = mapped_column(String(64))
+    original_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    creado_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
+    __table_args__ = (
+        UniqueConstraint("condominio_id", "id", name="uq_reserva_contexto"),
+        UniqueConstraint("condominio_id", "clave", name="uq_reserva_clave"),
+        UniqueConstraint("original_id", name="uq_reserva_reverso"),
+        ForeignKeyConstraint(
+            ["condominio_id", "original_id"],
+            ["movimientos_reserva.condominio_id", "movimientos_reserva.id"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("moneda IN ('PEN','USD')", name="ck_reserva_moneda"),
+        CheckConstraint("hash_solicitud ~ '^[a-f0-9]{64}$'", name="ck_reserva_hash"),
+        CheckConstraint(
+            "(tipo = 'APERTURA' AND importe >= 0 AND original_id IS NULL) OR "
+            "(tipo = 'APORTE' AND importe > 0 AND original_id IS NULL) OR "
+            "(tipo = 'USO' AND importe < 0 AND original_id IS NULL) OR "
+            "(tipo = 'REVERSO' AND original_id IS NOT NULL)",
+            name="ck_reserva_origen",
+        ),
+        Index(
+            "uq_reserva_apertura",
+            "condominio_id",
+            unique=True,
+            postgresql_where=text("tipo = 'APERTURA'"),
+        ),
+        Index("ix_reserva_fecha", "condominio_id", "fecha"),
+    )
 
 
 class PublicacionBalance(Base):

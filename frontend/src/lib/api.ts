@@ -2232,6 +2232,7 @@ export interface ContenidoCierreMensual {
     flujo_neto: string;
     saldo_caja: string;
     cuentas_por_cobrar: string;
+    fondo_reserva?: string | null;
   };
   recaudacion: {
     emitido: string;
@@ -2309,6 +2310,22 @@ export interface IndicadoresFinancieros {
   morosidad_porcentaje: string | null; deuda_vencida: string;
   ingresos: string; egresos: string; flujo_neto: string; saldo_caja: string;
   fondo_moras_disponible: string; fondo_reserva: string | null; fondo_reserva_motivo: string;
+}
+
+export interface MovimientoReserva {
+  id: string; tipo: "APERTURA" | "APORTE" | "USO" | "REVERSO";
+  importe: string; fecha: string; descripcion: string; original_id: string | null; creado_en: string;
+}
+export interface FondoReserva {
+  configurado: boolean; moneda: string; fecha_inicio: string | null; saldo: string | null;
+  items: MovimientoReserva[]; hay_mas: boolean;
+}
+export function consultarFondoReserva(cid: string, offset: number, signal?: AbortSignal) {
+  return recursoRequest<FondoReserva>(`${rutaFinanzasJunta(cid)}/reportes/fondo-reserva?offset=${offset}`, { signal, cache: "no-store" });
+}
+export function registrarReserva(cid: string, datos: object, originalId?: string) {
+  const reverso = originalId ? `/${encodeURIComponent(originalId)}/reversos` : "";
+  return recursoRequest<MovimientoReserva>(`${rutaFinanzasJunta(cid)}/reportes/fondo-reserva${reverso}`, { method: "POST", body: JSON.stringify(datos) });
 }
 export interface ReporteMorosidad {
   moneda: string; fecha_corte: string; generado_en: string; total_filas: number; hay_mas: boolean;

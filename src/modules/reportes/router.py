@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db_session
 from src.core.errors import APIError
 from src.core.security import get_current_user
-from src.modules.reportes import consultas, publicaciones
+from src.modules.reportes import consultas, publicaciones, reserva
 from src.modules.reportes.schemas import (
     BalancePublicado,
     CierreMensualDetalle,
@@ -29,6 +29,43 @@ SessionCierre = Annotated[AsyncSession, Depends(get_db_session, use_cache=False)
 UsuarioActual = Annotated[dict, Depends(get_current_user)]
 RUTA_CIERRES = "/condominios/{condominio_id}/reportes/cierres"
 RUTA_REPORTES = "/condominios/{condominio_id}/reportes"
+
+
+@router.get(RUTA_REPORTES + "/fondo-reserva", response_model=reserva.FondoDTO)
+async def consultar_reserva(
+    condominio_id: UUID,
+    actor: UsuarioActual,
+    session: SessionCierre,
+    response: Response,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(25, ge=1, le=100),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    return await reserva.consultar(session, actor, condominio_id, offset, limit)
+
+
+@router.post(RUTA_REPORTES + "/fondo-reserva", response_model=reserva.MovimientoDTO)
+async def registrar_reserva(
+    condominio_id: UUID,
+    datos: reserva.AltaReserva,
+    actor: UsuarioActual,
+    session: Session,
+):
+    return await reserva.registrar(session, actor, condominio_id, datos)
+
+
+@router.post(
+    RUTA_REPORTES + "/fondo-reserva/{movimiento_id}/reversos", response_model=reserva.MovimientoDTO
+)
+async def revertir_reserva(
+    condominio_id: UUID,
+    movimiento_id: UUID,
+    datos: reserva.ReversoReserva,
+    actor: UsuarioActual,
+    session: Session,
+):
+    return await reserva.registrar(session, actor, condominio_id, datos, movimiento_id)
 
 
 @router.get(RUTA_REPORTES + "/morosidad", response_model=ReporteMorosidad)
