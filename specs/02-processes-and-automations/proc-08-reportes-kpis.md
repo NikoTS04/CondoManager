@@ -3,16 +3,16 @@
 ## 1. Ficha del Proceso
 - **Identificador:** PROC-08
 - **Responsable del Módulo:** **Junta Directiva / Tesorería**
-- **Estado:** Cierre mensual y balance PDF implementados; KPIs y publicación a propietarios pendientes
-- **Versión:** 2.0
+- **Estado:** REP-01 a REP-05 implementados; reserva sin fuente contable se muestra sin datos
+- **Versión:** 3.0
 - **Módulos Vinculados:** PROC-01 (Cuotas), PROC-02 (Pagos), PROC-06 (Egresos)
 
 ---
 
 ## 2. Propósito y Alcance del Proceso
 Consolidar el mes operativo en un snapshot inmutable y generar el balance de
-rendición de cuentas en PDF. Los indicadores en tiempo real y la publicación a
-propietarios se implementan en historias separadas.
+rendición de cuentas en PDF, consultar deuda e indicadores operativos y publicar
+el resumen autorizado para propietarios.
 
 ---
 
@@ -20,12 +20,16 @@ propietarios se implementan en historias separadas.
 
 | Indicador | Fórmula Matemática | Frecuencia | Utilidad de Gestión |
 | :--- | :--- | :--- | :--- |
-| **Tasa de Morosidad Monetaria** | $\frac{\sum \text{Deuda Vencida Exigible}}{\sum \text{Total Cuotas Emitidas Periodo}} \times 100$ | Diaria | Alerta de liquidez inmediata para pago de proveedores críticos. |
+| **Tasa de Morosidad Monetaria** | Deuda vencida actual / exigible actual de cuotas emitidas hasta hoy × 100 | Diaria | Alerta de liquidez; no es una reconstrucción histórica. |
 | **Porcentaje de Recaudación Oportuna** | $\frac{\sum \text{Cobrado hasta Fecha Corte}}{\sum \text{Total Emitido Periodo}} \times 100$ | Mensual (Día 10, Lima) | Usa fecha bancaria validada; la gracia no amplía el indicador de puntualidad. |
 | **Flujo de Caja Neto** | $\sum \text{Ingresos Conciliados} - \sum \text{Egresos Ejecutados}$ | Mensual | Muestra si el condominio opera con superávit o déficit en el periodo. |
 | **Fondo de Reserva Acumulado** | $\sum \text{Aportes Reserva} - \sum \text{Gastos Emergencia}$ | Continua | Capital de contingencia disponible ante fallas mayores de infraestructura. |
 
-REP-01/REP-02 exponen estos indicadores. El cierre de REP-03 calcula solo los
+REP-01 expone morosidad, recaudación monetaria y flujo. La puntualidad al día 10
+permanece como indicador objetivo, no se confunde con el total cobrado del mes.
+El fondo de reserva se muestra sin datos por decisión explícita del usuario:
+no existe su ledger; el fondo de moras se muestra separado. REP-02 expone deuda.
+El cierre de REP-03 calcula solo los
 totales necesarios para el balance; no publica una tasa de morosidad ni un KPI de
 puntualidad.
 
@@ -83,8 +87,15 @@ en `auditoria_logs` con los siete campos obligatorios y el hash encadenado.
 
 ## 5. Fuera de alcance
 
-- KPIs en tiempo real y morosidad detallada (REP-01/REP-02).
-- Publicación/descarga para propietarios (REP-05).
 - Conciliación bancaria contra extracto externo.
 - Cierre automático programado.
 - Reapertura de periodos cerrados.
+
+## 6. REP-01/02/05
+
+Las consultas administrativas son de solo lectura y muestran fecha de actualización,
+filtros y totales globales independientes de la página. Se aplican las fórmulas y
+permisos de DOM-08 §8. La Junta publica explícitamente un cierre CERRADO; la
+publicación es independiente e idempotente, auditada, y no modifica el cierre.
+Los propietarios activos solo descargan su versión agregada, sin deuda individual
+de terceros. No se implementa un fondo de reserva inexistente mediante datos falsos.

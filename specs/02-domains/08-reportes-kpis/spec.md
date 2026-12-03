@@ -3,7 +3,7 @@
 ## 1. Ficha del Dominio
 - **Identificador:** DOM-08 / PROC-08
 - **Responsable:** **Junta Directiva / Tesorería**
-- **Estado:** REP-03/REP-04 implementados; KPIs y publicación a propietarios pendientes
+- **Estado:** REP-01 a REP-05: consulta financiera, cierres y publicación
 - **Versión:** 3.0
 - **Módulos de Código:** `src/modules/reportes/`
 
@@ -164,8 +164,43 @@ de `EN_REVISION` actualiza el borrador sin duplicar filas.
 
 ## 7. Fuera de alcance
 
-- KPIs de morosidad, recaudación oportuna y fondo de reserva (REP-01/REP-02).
-- Publicación y descarga para propietarios (REP-05).
 - Conciliación contra extracto bancario externo.
 - Cierre automático programado.
 - Reapertura o corrección de un periodo `CERRADO`.
+
+## 8. Consulta financiera y publicación (REP-01/02/05)
+
+- `GET /condominios/{cid}/reportes/morosidad`: Junta/Auditor; filtros opcionales
+  periodo de emisión, edificio y estado `TODOS`/`AL_DIA`/`DEUDOR`/`EN_MORA`.
+  Una fila por cuota, saldo actual (no reconstrucción histórica), fecha Lima,
+  vencimiento, antigüedad, exigible, pagado y pendiente. Vencida significa fecha
+  de vencimiento anterior a hoy y pendiente positivo; no ejecuta moras.
+  Incluye unidades inactivas con obligaciones. Totales sobre todos los resultados
+  filtrados, independientes de la paginación (`offset`, `limit` 1–100).
+  El detalle separa capital y mora pendientes usando la misma imputación de
+  componentes del fondo de moras (ledger diario o prelación legacy), sin recalcular
+  recargos. No confundir mora emitida con mora aún pendiente.
+- `GET /condominios/{cid}/reportes/indicadores?periodo=YYYY-MM`: Junta/Auditor.
+  Morosidad monetaria = deuda vencida actual / exigible actual de cuotas emitidas
+  hasta hoy × 100. Recaudación = ingresos APROBADO por fecha bancaria en el mes;
+  egresos netos y caja desde el ledger de la misma moneda. Flujo = ingresos menos
+  egresos. Cero denominador devuelve porcentaje nulo. Periodo actual o pasado,
+  fecha de actualización explícita. Fondo de moras disponible desde su ledger;
+  fondo de reserva nulo con explicación: no existe ledger de reserva y no se
+  inventa ni se confunde con moras. No se suman monedas distintas.
+  El usuario aprobó mostrar «sin datos» para el fondo de reserva, sin añadir
+  una contabilidad nueva en esta entrega.
+- `POST /condominios/{cid}/reportes/cierres/{periodo}/publicar`: Junta escritura,
+  solo CERRADO íntegro. Publicación idempotente, única por cierre, auditada en la
+  misma transacción; no cambia el snapshot inmutable.
+- `GET /condominios/{cid}/reportes/publicados`: Junta/Auditor y residentes con
+  vínculo activo PROPIETARIO_TITULAR o COPROPIETARIO en ese condominio.
+  Lista paginada solo con periodo y fecha de publicación.
+- `GET /condominios/{cid}/reportes/publicados/{periodo}/balance.pdf`: mismo acceso.
+  PDF desde el snapshot cerrado, solo resumen/recaudación/caja agregados, sin
+  unidades, deudas individuales, vouchers, referencias de pagos ni proveedores.
+  No se expone el endpoint administrativo a propietarios. Un no publicado es 404.
+  Estado de cuenta propio conserva su endpoint autorizado existente.
+- Dinero Decimal/string; porcentajes string con dos decimales. Consultas sin
+  efectos sobre saldos y respuestas privadas sin caché. Publicar registra los
+  siete campos y actor; el auditor no publica. Inquilinos no acceden al balance.

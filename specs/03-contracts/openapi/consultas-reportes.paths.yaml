@@ -1,0 +1,82 @@
+paths:
+  /condominios/{condominio_id}/reportes/morosidad:
+    parameters: &contexto
+      - {name: condominio_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Reportes]
+      operationId: consultarMorosidad
+      parameters:
+        - {name: periodo, in: query, schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}}
+        - {name: edificio_id, in: query, schema: {type: string, format: uuid}}
+        - {name: estado, in: query, schema: {enum: [TODOS, AL_DIA, DEUDOR, EN_MORA], default: TODOS}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+      responses:
+        '200':
+          description: Cuotas y totales filtrados.
+          content:
+            application/json:
+              schema: {$ref: './consultas-reportes.schemas.yaml#/schemas/Morosidad'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '422': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+  /condominios/{condominio_id}/reportes/indicadores:
+    parameters: *contexto
+    get:
+      tags: [Reportes]
+      operationId: consultarIndicadores
+      parameters:
+        - {name: periodo, in: query, required: true, schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}}
+      responses:
+        '200':
+          description: Indicadores con fechas de corte explícitas.
+          content:
+            application/json:
+              schema: {$ref: './consultas-reportes.schemas.yaml#/schemas/Indicadores'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '422': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+  /condominios/{condominio_id}/reportes/cierres/{periodo}/publicar:
+    parameters: &periodo
+      - {name: condominio_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: periodo, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [Reportes]
+      operationId: publicarBalance
+      responses:
+        '200':
+          description: Publicación idempotente.
+          content:
+            application/json:
+              schema: {$ref: './consultas-reportes.schemas.yaml#/schemas/Publicacion'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '404': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '409': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+  /condominios/{condominio_id}/reportes/publicados:
+    parameters: *contexto
+    get:
+      tags: [Reportes]
+      operationId: listarBalancesPublicados
+      parameters:
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+      responses:
+        '200':
+          description: Balances publicados.
+          content:
+            application/json:
+              schema: {$ref: './consultas-reportes.schemas.yaml#/schemas/ListaPublicados'}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+  /condominios/{condominio_id}/reportes/publicados/{periodo}/balance.pdf:
+    parameters: *periodo
+    get:
+      tags: [Reportes]
+      operationId: descargarBalancePublicado
+      responses:
+        '200':
+          description: PDF agregado sin información individual.
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '403': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '404': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '409': {$ref: './sprint-2.paths.yaml#/responses/Error'}
+        '503': {$ref: './sprint-2.paths.yaml#/responses/Error'}

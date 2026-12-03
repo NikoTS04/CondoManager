@@ -771,6 +771,12 @@ La respuesta de creación es `Reserva`: `id`, `condominio_id`, `area_id`, `area_
 
 ### REP-03 / REP-04 — Cierre mensual y balance PDF
 
+Extensión REP-01/02/05: ver DOM-08 §8. Nuevas rutas de morosidad e indicadores
+administrativos, publicación explícita y listado/PDF publicado para propietarios.
+`403` para roles o condominios ajenos, `404` no publicado/no encontrado, `409`
+cierre en revisión/alterado, `422` periodo o filtros inválidos. Publicación
+idempotente `200` con periodo/publicado_en. Importes y porcentajes son strings.
+
 **Estado:** implementado. Dominio: [DOM-08](../02-domains/08-reportes-kpis/spec.md).
 OpenAPI: [reportes.paths.yaml](../03-contracts/openapi/reportes.paths.yaml) y
 [reportes.schemas.yaml](../03-contracts/openapi/reportes.schemas.yaml).

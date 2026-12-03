@@ -37,6 +37,16 @@ tags:
   - name: Reportes
     description: Cierre mensual inmutable y balance PDF de REP-03/REP-04.
 paths:
+  /condominios/{condominio_id}/reportes/morosidad:
+    $ref: './consultas-reportes.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1reportes~1morosidad'
+  /condominios/{condominio_id}/reportes/indicadores:
+    $ref: './consultas-reportes.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1reportes~1indicadores'
+  /condominios/{condominio_id}/reportes/publicados:
+    $ref: './consultas-reportes.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1reportes~1publicados'
+  /condominios/{condominio_id}/reportes/publicados/{periodo}/balance.pdf:
+    $ref: './consultas-reportes.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1reportes~1publicados~1%7Bperiodo%7D~1balance.pdf'
+  /condominios/{condominio_id}/reportes/cierres/{periodo}/publicar:
+    $ref: './consultas-reportes.paths.yaml#/paths/~1condominios~1%7Bcondominio_id%7D~1reportes~1cierres~1%7Bperiodo%7D~1publicar'
   /pagos/canales:
     $ref: './checkout.paths.yaml#/paths/canales'
   /pagos/coberturas:

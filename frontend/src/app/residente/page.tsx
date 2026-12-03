@@ -25,6 +25,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { AvisosList } from "@/features/residente/AvisosList";
 import { EstadoCuenta } from "@/features/residente/EstadoCuenta";
+import { BalancesPublicados } from "@/features/residente/BalancesPublicados";
 import { IncidenciasResidente } from "@/features/residente/MisReportes";
 import {
   ResidenteNav,
@@ -323,6 +324,9 @@ function ResidenteContent() {
 
       {activeTab === "cuenta" && (
         <>
+          {contextoId && user?.departamentos.some((v) => v.es_activo &&
+            ["PROPIETARIO_TITULAR", "COPROPIETARIO"].includes(v.tipo_relacion)) &&
+            <BalancesPublicados key={contextoId} cid={contextoId} />}
           {deptoActual ? (
             <div className="space-y-6">
             <ResumenCuenta

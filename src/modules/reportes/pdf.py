@@ -21,7 +21,12 @@ def _parrafo(texto: object) -> str:
 
 
 def generar_balance_pdf(
-    *, condominio_nombre: str, contenido: dict, hash_contenido: str, cerrado_en: datetime
+    *,
+    condominio_nombre: str,
+    contenido: dict,
+    hash_contenido: str,
+    cerrado_en: datetime,
+    solo_resumen: bool = False,
 ) -> bytes:
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
@@ -53,7 +58,9 @@ def generar_balance_pdf(
     simbolo = _etiqueta_dinero(moneda)
     periodo = contenido["periodo"]
     story = [
-        Paragraph("Balance Mensual", titulo),
+        Paragraph(
+            "Balance Mensual — resumen público" if solo_resumen else "Balance Mensual", titulo
+        ),
         Paragraph(_parrafo(condominio_nombre), estilos["Heading3"]),
         Spacer(1, 6),
     ]
@@ -79,6 +86,8 @@ def generar_balance_pdf(
     story.extend([tabla_meta, Spacer(1, 8)])
 
     def agregar_tabla(titulo_seccion: str, cabecera: list[str], filas: list[list], anchos: list):
+        if solo_resumen and titulo_seccion not in ("Resumen ejecutivo", "Recaudación"):
+            return
         story.append(Paragraph(titulo_seccion, subtitulo))
         if not filas:
             story.append(Paragraph("Sin movimientos.", celda))

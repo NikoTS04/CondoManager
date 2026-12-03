@@ -12,6 +12,20 @@ from src.core.database import Base
 from src.shared.decimal_types import Decimal
 
 
+class PublicacionBalance(Base):
+    __tablename__ = "publicaciones_balance"
+
+    cierre_id: Mapped[UUID] = mapped_column(
+        ForeignKey("cierres_mensuales.id", ondelete="RESTRICT"), primary_key=True
+    )
+    publicado_por: Mapped[UUID] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="RESTRICT"), nullable=False
+    )
+    publicado_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
 class CierreMensual(Base):
     """Snapshot de un periodo; CERRADO es inmutable por aplicación y trigger."""
 
