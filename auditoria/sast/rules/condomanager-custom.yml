@@ -1,0 +1,116 @@
+# Reglas propias de revisión. Una coincidencia requiere triaje: no prueba explotación.
+rules:
+  - id: condomanager-jwt-secret-literal
+    languages: [python]
+    severity: WARNING
+    message: Secreto JWT literal de respaldo. Verificar su uso y las guardas de entorno antes de clasificar el riesgo.
+    metadata:
+      origin: custom-condomanager
+      cwe: ["CWE-321: Use of Hard-coded Cryptographic Key"]
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: 'JWT_SECRET: $TYPE = "..."'
+          - pattern: 'JWT_SECRET = "..."'
+      - pattern-not: 'JWT_SECRET: $TYPE = ""'
+      - pattern-not: 'JWT_SECRET = ""'
+
+  - id: condomanager-password-default-literal
+    languages: [python]
+    severity: WARNING
+    message: Contraseña de servicio literal por defecto. Revisar si se usa fuera de un entorno local controlado.
+    metadata:
+      origin: custom-condomanager
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+      confidence: MEDIUM
+    patterns:
+      - pattern: '$NAME: $TYPE = "..."'
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: '^(POSTGRES_PASSWORD|MINIO_ROOT_PASSWORD)$'
+      - pattern-not: '$NAME: $TYPE = ""'
+
+  - id: condomanager-postgres-dsn-literal
+    languages: [generic]
+    severity: WARNING
+    message: DSN PostgreSQL con credencial literal. Determinar si es ejemplo, fallback o credencial activa.
+    metadata:
+      origin: custom-condomanager
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+      confidence: MEDIUM
+    pattern-regex: 'postgresql(?:\+asyncpg)?://[A-Za-z_][A-Za-z0-9_.-]*:[^\s@$"\x27{}]+@'
+
+  - id: condomanager-token-localstorage
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Token de sesión persistido en localStorage; cualquier JavaScript del mismo origen puede leerlo. Revisar cookies HttpOnly/BFF y el contexto XSS.
+    metadata:
+      origin: custom-condomanager
+      cwe: ["CWE-922: Insecure Storage of Sensitive Information"]
+      confidence: HIGH
+    patterns:
+      - pattern: $STORE.setItem($KEY, $VALUE)
+      - metavariable-regex:
+          metavariable: $STORE
+          regex: '^(window\.)?localStorage$'
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: '(?i).*(token|jwt|session).*'
+
+  - id: condomanager-review-csv-formulas
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Escapar comillas CSV no neutraliza fórmulas. Revisar entradas no confiables y prefijos =, +, -, @. Es una heurística, no una prueba de flujo de datos.
+    metadata:
+      origin: custom-condomanager
+      cwe: ["CWE-1236: Improper Neutralization of Formula Elements in a CSV File"]
+      confidence: LOW
+    patterns:
+      - pattern-inside: |
+          function $FUNC(...) {
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $FUNC
+          regex: '(?i).*csv.*'
+      - pattern: $TEXT.replace(/"/g, '""')
+
+  - id: condomanager-review-api-exception
+    languages: [python]
+    severity: INFO
+    message: Texto de excepción incluido en una respuesta API. Revisar si contiene información interna o solo un mensaje de validación público.
+    metadata:
+      origin: custom-condomanager
+      cwe: ["CWE-209: Generation of Error Message Containing Sensitive Information"]
+      confidence: LOW
+    pattern: raise APIError($STATUS, $CODE, str($EXC))
+
+  - id: condomanager-demo-password-literal
+    languages: [generic]
+    severity: INFO
+    message: Contraseña literal en datos o automatización demo. Revisar separación de entornos y guardas del seed; no asumir una credencial productiva.
+    metadata:
+      origin: custom-condomanager
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+      confidence: LOW
+    pattern-regex: '(?i)["\x27]?password["\x27]?\s*:\s*["\x27][A-Za-z][A-Za-z0-9]*123!["\x27]'
+
+  - id: condomanager-action-mutable-tag
+    languages: [generic]
+    severity: WARNING
+    message: GitHub Action referenciada por tag mutable. Fijar el commit SHA y automatizar sus actualizaciones reduce riesgo de cadena de suministro.
+    metadata:
+      origin: custom-condomanager
+      cwe: ["CWE-829: Inclusion of Functionality from Untrusted Control Sphere"]
+      confidence: HIGH
+    pattern-regex: '(?m)^\s*-?\s*uses:\s*[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@v[0-9][A-Za-z0-9_.-]*\s*$'
+
+  - id: condomanager-minio-password-fallback
+    languages: [generic]
+    severity: WARNING
+    message: Contraseña root MinIO con fallback conocido. Comprobar además puertos publicados y requerir un secreto explícito en Compose.
+    metadata:
+      origin: custom-condomanager
+      cwe: ["CWE-1392: Use of Default Credentials"]
+      confidence: MEDIUM
+    pattern-regex: '\$\{MINIO_ROOT_PASSWORD:-[^}\s]+\}'

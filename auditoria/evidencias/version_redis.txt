@@ -1,0 +1,4 @@
+Fecha UTC: 2026-12-04T15:21:27.731622+00:00
+Comando: docker exec condomanager-audit-redis redis-server --version
+
+Redis server v=7.4.11 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=40ff01a501d8e4b6

@@ -1,0 +1,16 @@
+Fecha UTC: 2026-12-04T15:21:27.731622+00:00
+Comando: docker exec condomanager-audit-backend python -c "import json,importlib.metadata as m; print(json.dumps({p:m.version(p) for p in ['fastapi', 'uvicorn', 'pydantic', 'pydantic-settings', 'SQLAlchemy', 'alembic', 'asyncpg', 'redis', 'APScheduler', 'PyJWT', 'python-jose']},indent=2))"
+
+{
+  "fastapi": "0.165.0",
+  "uvicorn": "0.54.0",
+  "pydantic": "2.14.4",
+  "pydantic-settings": "2.16.3",
+  "SQLAlchemy": "2.1.9",
+  "alembic": "1.20.1",
+  "asyncpg": "0.32.0",
+  "redis": "8.2.0",
+  "APScheduler": "3.11.3",
+  "PyJWT": "2.15.1",
+  "python-jose": "3.5.0"
+}

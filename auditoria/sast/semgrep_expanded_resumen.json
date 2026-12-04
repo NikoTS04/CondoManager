@@ -1,0 +1,102 @@
+{
+  "version": "1.187.0",
+  "ejecucion": {
+    "inicio_utc": "2026-12-04T15:51:36.152240+00:00",
+    "fin_utc": "2026-12-04T15:51:51.716456+00:00",
+    "comando": "docker run --rm -v /home/elesel/Escritorio/automaProyectyo/CondoManager:/src -w /src semgrep/semgrep semgrep scan --config p/security-audit --config p/secrets --config p/default --config p/python --config p/typescript --config p/react --config p/nextjs --config p/ci --config auditoria/sast/rules/condomanager-custom.yml --exclude '.env*' --exclude '**/.env*' --exclude 'auditoria/**' --exclude '**/node_modules/**' --exclude '**/.next/**' --json --output /src/auditoria/sast/semgrep_expanded_report.json src frontend/src scripts migrations alembic.ini Dockerfile frontend/Dockerfile .github/workflows docker-compose.auditoria.yml docker-compose.ci.yml docker-compose.yml",
+    "codigo_salida": 0
+  },
+  "validacion_publica": {
+    "inicio_utc": "2026-12-04T15:51:19.193909+00:00",
+    "fin_utc": "2026-12-04T15:51:29.869086+00:00",
+    "comando": "docker run --rm -v /home/elesel/Escritorio/automaProyectyo/CondoManager:/src -w /src semgrep/semgrep semgrep scan --validate --config p/security-audit --config p/secrets --config p/default --config p/python --config p/typescript --config p/react --config p/nextjs --config p/ci",
+    "codigo_salida": 0
+  },
+  "pruebas_reglas": {
+    "inicio_utc": "2026-12-04T15:51:33.220019+00:00",
+    "fin_utc": "2026-12-04T15:51:36.152065+00:00",
+    "comando": "docker run --rm -v /home/elesel/Escritorio/automaProyectyo/CondoManager:/src -w /src semgrep/semgrep semgrep scan --test --config /src/auditoria/sast/rules /src/auditoria/sast/fixtures",
+    "codigo_salida": 0
+  },
+  "packs_publicos": [
+    "p/security-audit",
+    "p/secrets",
+    "p/default",
+    "p/python",
+    "p/typescript",
+    "p/react",
+    "p/nextjs",
+    "p/ci"
+  ],
+  "reglas_propias": "auditoria/sast/rules/condomanager-custom.yml",
+  "sha256_reglas_propias": "54b097e977566f9b56b54fcac6dd6f747db50808ec5fd059cba7f369979ff7ce",
+  "imagen_semgrep": {
+    "Id": "sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062",
+    "RepoDigests": [
+      "semgrep/semgrep@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062"
+    ]
+  },
+  "targets": [
+    "src",
+    "frontend/src",
+    "scripts",
+    "migrations",
+    "alembic.ini",
+    "Dockerfile",
+    "frontend/Dockerfile",
+    ".github/workflows",
+    "docker-compose.auditoria.yml",
+    "docker-compose.ci.yml",
+    "docker-compose.yml"
+  ],
+  "exclusiones": [
+    ".env*",
+    "**/.env*",
+    "auditoria/**",
+    "**/node_modules/**",
+    "**/.next/**"
+  ],
+  "sha256_reporte": "782cc274bd094bf0744c77ad8032481b54fac707ef44610cacdf797108b3f8b6",
+  "sha256_linea_base_conservada": "5a1a36d546901cb31f41306db02698af544b2d3842938a359b663320590f14ac",
+  "hallazgos": 170,
+  "hallazgos_reglas_propias": 84,
+  "hallazgos_reglas_publicas": 86,
+  "coincidencias_unicas_regla_ruta_linea": 170,
+  "por_severidad_semgrep": {
+    "WARNING": 130,
+    "INFO": 14,
+    "ERROR": 26
+  },
+  "por_regla": {
+    "auditoria.sast.rules.condomanager-postgres-dsn-literal": 14,
+    "auditoria.sast.rules.condomanager-action-mutable-tag": 50,
+    "yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag": 50,
+    "auditoria.sast.rules.condomanager-minio-password-fallback": 1,
+    "auditoria.sast.rules.condomanager-demo-password-literal": 13,
+    "auditoria.sast.rules.condomanager-token-localstorage": 1,
+    "auditoria.sast.rules.condomanager-review-csv-formulas": 1,
+    "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text": 15,
+    "python.lang.security.audit.formatted-sql-query.formatted-sql-query": 9,
+    "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query": 9,
+    "python.lang.security.audit.non-literal-import.non-literal-import": 1,
+    "auditoria.sast.rules.condomanager-password-default-literal": 2,
+    "auditoria.sast.rules.condomanager-jwt-secret-literal": 1,
+    "python.lang.security.use-defused-xml.use-defused-xml": 2,
+    "auditoria.sast.rules.condomanager-review-api-exception": 1
+  },
+  "errores": [],
+  "archivos_analizados": 350,
+  "por_extension": {
+    ".yml": 11,
+    "": 2,
+    ".ini": 1,
+    ".tsx": 89,
+    ".ts": 14,
+    ".css": 1,
+    ".py": 230,
+    ".mako": 1,
+    ".sh": 1
+  },
+  "reglas_aplicadas_segun_consola": 539,
+  "omisiones_semgrepignore_segun_consola": 144
+}

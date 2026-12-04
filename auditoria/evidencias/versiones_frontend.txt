@@ -1,0 +1,9 @@
+Fecha UTC: 2026-12-04T15:21:27.731622+00:00
+Comando: docker exec condomanager-audit-frontend node -e console.log(JSON.stringify({node:process.version,next:require('next/package.json').version,react:require('react/package.json').version,react_dom:require('react-dom/package.json').version},null,2))
+
+{
+  "node": "v22.23.5",
+  "next": "14.2.35",
+  "react": "18.3.1",
+  "react_dom": "18.3.1"
+}

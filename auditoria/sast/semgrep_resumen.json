@@ -1,0 +1,13 @@
+{
+  "fecha_recopilacion_utc": "2026-12-04T15:23:46.592150+00:00",
+  "fecha_modificacion_reporte_utc": "2026-12-04T15:19:19.514950+00:00",
+  "version": "1.187.0",
+  "comando": "docker run --rm -v \"${PWD}:/src\" semgrep/semgrep semgrep scan --config p/python --config p/typescript --config p/owasp-top-ten --json --output /src/auditoria/sast/semgrep_report.json /src/src /src/frontend/src",
+  "hallazgos": 0,
+  "por_severidad": {},
+  "errores": [],
+  "archivos_analizados": 276,
+  "sha256_reporte": "5a1a36d546901cb31f41306db02698af544b2d3842938a359b663320590f14ac",
+  "reglas_aplicadas_segun_consola": 231,
+  "archivos_omitidos_segun_consola": 144
+}

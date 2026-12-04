@@ -1,0 +1,4 @@
+Fecha UTC: 2026-12-04T15:21:27.731622+00:00
+Comando: docker version --format "{{.Client.Version}} / {{.Server.Version}}"
+
+29.10.1 / 29.10.1

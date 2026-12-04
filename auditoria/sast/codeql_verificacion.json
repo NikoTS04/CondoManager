@@ -1,0 +1,54 @@
+{
+  "fecha_utc": "2026-12-04T15:21:27.731622+00:00",
+  "commit_base": "9ede3d0840e130d4dfabf0a813c66df38c62ee6d",
+  "autenticacion": "sin credenciales",
+  "check_runs": [
+    {
+      "id": 143895524329,
+      "name": "Seguridad / CodeQL (javascript-typescript)",
+      "head_sha": "9ede3d0840e130d4dfabf0a813c66df38c62ee6d",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/NikoTS04/CondoManager/actions/runs/47001619503/job/143895524329",
+      "started_at": "2026-12-03T00:14:33Z",
+      "completed_at": "2026-12-03T00:15:19Z",
+      "annotations_count": 0
+    },
+    {
+      "id": 143895523896,
+      "name": "Seguridad / CodeQL (python)",
+      "head_sha": "9ede3d0840e130d4dfabf0a813c66df38c62ee6d",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/NikoTS04/CondoManager/actions/runs/47001619503/job/143895523896",
+      "started_at": "2026-12-03T00:14:33Z",
+      "completed_at": "2026-12-03T00:15:40Z",
+      "annotations_count": 0
+    },
+    {
+      "id": 143881994050,
+      "name": "Seguridad / CodeQL (python)",
+      "head_sha": "9ede3d0840e130d4dfabf0a813c66df38c62ee6d",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/NikoTS04/CondoManager/actions/runs/46997394314/job/143881994050",
+      "started_at": "2026-12-02T23:47:59Z",
+      "completed_at": "2026-12-02T23:49:17Z",
+      "annotations_count": 0
+    },
+    {
+      "id": 143881993819,
+      "name": "Seguridad / CodeQL (javascript-typescript)",
+      "head_sha": "9ede3d0840e130d4dfabf0a813c66df38c62ee6d",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/NikoTS04/CondoManager/actions/runs/46997394314/job/143881993819",
+      "started_at": "2026-12-02T23:48:00Z",
+      "completed_at": "2026-12-02T23:49:09Z",
+      "annotations_count": 0
+    }
+  ],
+  "http_alertas": 401,
+  "conteo_alertas_code_scanning": null,
+  "interpretacion": "Los check runs exitosos y sus anotaciones vacías no acreditan cero alertas de Code scanning. El conteo de alertas no pudo verificarse sin autenticación. Se ejecutó Semgrep como respaldo autorizado; no se afirma que CodeQL tenga cero alertas."
+}

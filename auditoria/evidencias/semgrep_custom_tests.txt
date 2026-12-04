@@ -1,0 +1,20 @@
+Fecha UTC: 2026-12-04T15:51:33.220019+00:00
+Comando: docker run --rm -v /home/elesel/Escritorio/automaProyectyo/CondoManager:/src -w /src semgrep/semgrep semgrep scan --test --config /src/auditoria/sast/rules /src/auditoria/sast/fixtures
+
+               
+               
+┌─────────────┐
+│ Scan Status │
+└─────────────┘
+  Scanning 2 files with 9 Code rules:
+                                                                                                                        
+  Language      Rules   Files          Origin   Rules                                                                   
+ ─────────────────────────────        ────────────────                                                                  
+  <multilang>       4       2          Custom       9                                                                   
+  python            3       1                                                                                           
+  ts                2       1                                                                                           
+                                                                                                                        
+9/9: ✓ All tests passed
+No tests for fixes found.
+
+Código de salida: 0

@@ -1,0 +1,7 @@
+Fecha UTC: 2026-12-04T15:58:23.133639+00:00
+Inventario: hashes de manifiestos verificados
+Línea base Semgrep: 0 hallazgos; reporte original intacto
+Ampliación: 170 coincidencias; 4 riesgos contextuales seleccionados
+Verificación ampliada, reproducción CSV, Ruff y tests de reglas: correctos
+Detalle: validacion_sast_ampliado.txt
+CodeQL: conteo autenticado de alertas sigue pendiente; las anotaciones no lo sustituyen

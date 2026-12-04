@@ -1,0 +1,93 @@
+{
+  "fecha_utc": "2026-12-04T15:21:27.731622+00:00",
+  "commit_base": "9ede3d0840e130d4dfabf0a813c66df38c62ee6d",
+  "head": "67a7f55b58969db709bbf117aeea703248655d53",
+  "docker": "29.10.1 / 29.10.1",
+  "compose": "Docker Compose version v5.8.1",
+  "python": "Python 3.12.16",
+  "backend": {
+    "fastapi": "0.165.0",
+    "uvicorn": "0.54.0",
+    "pydantic": "2.14.4",
+    "pydantic-settings": "2.16.3",
+    "SQLAlchemy": "2.1.9",
+    "alembic": "1.20.1",
+    "asyncpg": "0.32.0",
+    "redis": "8.2.0",
+    "APScheduler": "3.11.3",
+    "PyJWT": "2.15.1",
+    "python-jose": "3.5.0"
+  },
+  "frontend_runtime": {
+    "node": "v22.23.5",
+    "next": "14.2.35",
+    "react": "18.3.1",
+    "react_dom": "18.3.1"
+  },
+  "npm": "10.9.9",
+  "frontend_lockfile_build": {
+    "typescript": "5.9.3",
+    "tailwindcss": "3.4.19",
+    "postcss": "8.5.28",
+    "autoprefixer": "10.6.1",
+    "eslint": "8.57.1"
+  },
+  "postgresql": "postgres (PostgreSQL) 16.15",
+  "redis": "Redis server v=7.4.11 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=40ff01a501d8e4b6",
+  "semgrep": "1.187.0",
+  "imagenes": [
+    {
+      "Id": "sha256:2e6d9a0d8c42a31642371f85711ca642f8df69ca60b615ad7d6aac56e8f897c2",
+      "RepoTags": [
+        "condomanager-auditoria-backend:latest"
+      ],
+      "RepoDigests": [
+        "condomanager-auditoria-backend@sha256:2e6d9a0d8c42a31642371f85711ca642f8df69ca60b615ad7d6aac56e8f897c2"
+      ]
+    },
+    {
+      "Id": "sha256:90feea20d1a1c62b2454569a1e849efcb3a985c4ffc17b1373734052992f6caf",
+      "RepoTags": [
+        "condomanager-auditoria-frontend:latest"
+      ],
+      "RepoDigests": [
+        "condomanager-auditoria-frontend@sha256:90feea20d1a1c62b2454569a1e849efcb3a985c4ffc17b1373734052992f6caf"
+      ]
+    },
+    {
+      "Id": "sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea",
+      "RepoTags": [
+        "postgres:16-alpine"
+      ],
+      "RepoDigests": [
+        "postgres@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea"
+      ]
+    },
+    {
+      "Id": "sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499",
+      "RepoTags": [
+        "redis:7-alpine"
+      ],
+      "RepoDigests": [
+        "redis@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499"
+      ]
+    },
+    {
+      "Id": "sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062",
+      "RepoTags": [
+        "semgrep/semgrep:latest"
+      ],
+      "RepoDigests": [
+        "semgrep/semgrep@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062"
+      ]
+    }
+  ],
+  "sha256_manifiestos": {
+    "requirements.txt": "5b122f8162a1e5cd33746e65a9ebc23f805225ac35997a0c9edc4ad90aac578c",
+    "frontend/package.json": "fef6ffc5593f1d82b8fb58af4856c77313b517c22e887c5e2f0e0b725e6e2518",
+    "frontend/package-lock.json": "e19d080ce76ebeffb62715319b90f37383690b4a70698aad79c10ed0add2a58e",
+    "Dockerfile": "632fcd82df876dddd69c5bcd89a246311f34869374f5a986f9bfbd78c4ec9e47",
+    "frontend/Dockerfile": "6f87d0980d7ac8099eb28b43891366f599122bd2392848c0401b4059e5a66fa7",
+    "docker-compose.auditoria.yml": "ae7eb0984fdb9f0d46ccc207d989aaee680b432bac3959c095d3d05bd7eadc95"
+  }
+}

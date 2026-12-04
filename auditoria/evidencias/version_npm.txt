@@ -1,0 +1,4 @@
+Fecha UTC: 2026-12-04T15:21:27.731622+00:00
+Comando: docker exec condomanager-audit-frontend npm --version
+
+10.9.9

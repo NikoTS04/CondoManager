@@ -1,0 +1,7 @@
+Fecha UTC: 2026-12-04T15:21:27.731622+00:00
+Comando: docker ps --filter name=condomanager-audit --format "{{.Names}}	{{.Image}}	{{.Status}}	{{.Ports}}"
+
+condomanager-audit-frontend	condomanager-auditoria-frontend	Up 3 minutes (healthy)	127.0.0.1:3000->3000/tcp
+condomanager-audit-backend	condomanager-auditoria-backend	Up 3 minutes (healthy)	127.0.0.1:8000->8000/tcp
+condomanager-audit-postgres	postgres:16-alpine	Up 3 minutes (healthy)	127.0.0.1:5433->5432/tcp
+condomanager-audit-redis	redis:7-alpine	Up 3 minutes (healthy)	127.0.0.1:6381->6379/tcp

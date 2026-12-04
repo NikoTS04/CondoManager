@@ -1,0 +1,8 @@
+Fecha UTC: 2026-12-04T15:51:29.869237+00:00
+Comando: docker run --rm -v /home/elesel/Escritorio/automaProyectyo/CondoManager:/src -w /src semgrep/semgrep semgrep scan --validate --config auditoria/sast/rules/condomanager-custom.yml
+
+Configuration is valid - found 0 configuration error(s), and 9 rule(s).
+If Semgrep missed a finding, please send us feedback to let us know!
+See https://semgrep.dev/docs/reporting-false-negatives/
+
+Código de salida: 0

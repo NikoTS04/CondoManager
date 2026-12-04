@@ -1,0 +1,2 @@
+Comando: git diff 9ede3d0 -- src frontend/src scripts migrations alembic.ini Dockerfile frontend/Dockerfile .github/workflows docker-compose.ci.yml docker-compose.yml
+

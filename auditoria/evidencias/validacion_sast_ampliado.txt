@@ -1,0 +1,9 @@
+Fecha UTC: 2026-12-04T15:58:23.133014+00:00
+JSON, hashes de reporte, reglas y línea base: correctos
+Coincidencias: 170; archivos: 350; errores: 0
+Hallazgos seleccionados respaldados por regla/ruta/línea: 4
+Reproducción CSV local: fórmula conservada; esquemas aceptan =1+1; sin cambios en base de datos
+Control booleano: ausencia de valores sensibles de .env* locales en evidencias: True
+Sintaxis Python y Ruff de los tres scripts: correctos; tests Semgrep: 9/9
+Alcance de cambios del informe: secciones 2 y 3; git diff --check: correcto
+Código/infra general del alcance ampliado: sin diferencias frente a 9ede3d0; Compose de auditoría añadido en 67a7f55

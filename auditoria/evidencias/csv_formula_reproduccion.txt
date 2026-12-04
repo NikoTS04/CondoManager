@@ -1,0 +1,17 @@
+Fecha UTC: 2026-12-04T15:58:22.930975+00:00
+Prueba local con =1+1; sin red externa ni cambios en base de datos.
+
+{
+  "origen": "codificador extraído del archivo real",
+  "entrada": "=1+1",
+  "celda_exportada": "=1+1",
+  "formula_conservada": true,
+  "limite": "No se ejecutó Excel/LibreOffice ni se evaluó la fórmula"
+}
+
+Validación de los esquemas reales:
+{
+  "nombre_aceptado": "=1+1",
+  "numero_aceptado": "=1+1",
+  "limite": "Validación de esquemas, sin escritura en base de datos"
+}
